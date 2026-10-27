@@ -1,5 +1,7 @@
 #include "util/gdk4_helper.h"
 
+#if GTK_MAJOR_VERSION == 3
+
 #include "util/Assert.h"
 
 /*** GdkEvent ***/
@@ -30,3 +32,5 @@ guint gdk_key_event_get_keyval(GdkEvent* event) {
     gdk_event_get_keyval(event, &res);
     return res;
 }
+
+#endif

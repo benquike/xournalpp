@@ -1,5 +1,7 @@
 #include "util/gtk4_helper.h"
 
+#if GTK_MAJOR_VERSION == 3
+
 #include <gtk/gtk.h>
 
 #include "util/Assert.h"
@@ -218,3 +220,5 @@ void gtk_overlay_remove_overlay(GtkOverlay* overlay, GtkWidget* widget) {
 /**** GtkPaned ****/
 GtkWidget* gtk_paned_get_start_child(GtkPaned* paned) { return gtk_paned_get_child1(paned); }
 GtkWidget* gtk_paned_get_end_child(GtkPaned* paned) { return gtk_paned_get_child2(paned); }
+
+#endif

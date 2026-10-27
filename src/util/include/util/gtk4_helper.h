@@ -14,6 +14,8 @@
 
 #include <gtk/gtk.h>
 
+#if GTK_MAJOR_VERSION == 3
+
 /**** GtkBox ****/
 
 void gtk_box_append(GtkBox* box, GtkWidget* child);
@@ -114,3 +116,5 @@ void gtk_overlay_remove_overlay(GtkOverlay* overlay, GtkWidget* widget);
 /**** GtkPaned ****/
 GtkWidget* gtk_paned_get_start_child(GtkPaned* paned);
 GtkWidget* gtk_paned_get_end_child(GtkPaned* paned);
+
+#endif
