@@ -34,6 +34,7 @@ auto ColorSelectorToolItem::createItem(bool) -> xoj::util::WidgetSPtr {
                             }),
                             btn, GConnectFlags(0));
 
+#if GTK_MAJOR_VERSION == 3
     // Make a proxy for GtkToolbar
     GtkToolItem* it = gtk_tool_item_new();
     gtk_container_add(GTK_CONTAINER(it), btn);
@@ -52,6 +53,9 @@ auto ColorSelectorToolItem::createItem(bool) -> xoj::util::WidgetSPtr {
     };
     gtk_tool_item_set_proxy_menu_item(it, "", createProxy());
     return xoj::util::WidgetSPtr(GTK_WIDGET(it), xoj::util::adopt);
+#else
+    return xoj::util::WidgetSPtr(btn, xoj::util::adopt);
+#endif
 }
 
 auto ColorSelectorToolItem::getToolDisplayName() const -> std::string { return _("Select color"); }

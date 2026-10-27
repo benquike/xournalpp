@@ -34,6 +34,7 @@ auto ColorToolItem::createItem(bool) -> xoj::util::WidgetSPtr {
     gtk_button_set_child(GTK_BUTTON(btn), getNewToolIcon());
 
 
+#if GTK_MAJOR_VERSION == 3
     // For the sake of deprecated GtkToolbar, wrap the button in a GtkToolItem
     // Todo(gtk4): remove
     GtkToolItem* it = gtk_tool_item_new();
@@ -58,6 +59,9 @@ auto ColorToolItem::createItem(bool) -> xoj::util::WidgetSPtr {
     };
     gtk_tool_item_set_proxy_menu_item(it, "", createProxy());
     return xoj::util::WidgetSPtr(GTK_WIDGET(it), xoj::util::adopt);
+#else
+    return xoj::util::WidgetSPtr(btn, xoj::util::adopt);
+#endif
 }
 
 auto ColorToolItem::getToolDisplayName() const -> std::string { return this->namedColor.getName(); }
