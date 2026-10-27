@@ -33,10 +33,17 @@
  */
 G_DEFINE_TYPE_WITH_CODE(GtkXournal, gtk_xournal, GTK_TYPE_WIDGET, G_IMPLEMENT_INTERFACE(GTK_TYPE_SCROLLABLE, NULL))
 
+#if GTK_MAJOR_VERSION == 3
 static void gtk_xournal_get_preferred_width(GtkWidget* widget, gint* minimal_width, gint* natural_width);
 static void gtk_xournal_get_preferred_height(GtkWidget* widget, gint* minimal_height, gint* natural_height);
 static void gtk_xournal_size_allocate(GtkWidget* widget, GtkAllocation* allocation);
 static void gtk_xournal_realize(GtkWidget* widget);
+#else
+static void gtk_xournal_measure(GtkWidget* widget, GtkOrientation orientation, int for_size, int* minimum, int* natural,
+                                int* minimum_baseline, int* natural_baseline);
+static void gtk_xournal_size_allocate(GtkWidget* widget, int width, int height, int baseline);
+static void gtk_xournal_snapshot(GtkWidget* widget, GtkSnapshot* snapshot);
+#endif
 static auto gtk_xournal_draw(GtkWidget* widget, cairo_t* cr) -> gboolean;
 static void gtk_xournal_dispose(GObject* object);
 
@@ -69,6 +76,7 @@ enum { PROP_0, PROP_HADJUSTMENT, PROP_VADJUSTMENT, PROP_HSCROLL_POLICY, PROP_VSC
 static void gtk_xournal_class_init(GtkXournalClass* cptr) {
     auto* widget_class = reinterpret_cast<GtkWidgetClass*>(cptr);
 
+#if GTK_MAJOR_VERSION == 3
     widget_class->realize = gtk_xournal_realize;
     widget_class->get_preferred_width = gtk_xournal_get_preferred_width;
     widget_class->get_preferred_height = gtk_xournal_get_preferred_height;
@@ -87,6 +95,11 @@ static void gtk_xournal_class_init(GtkXournalClass* cptr) {
                height);
         GTK_WIDGET_CLASS(gtk_xournal_parent_class)->queue_draw_region(w, reg);
     };
+#endif
+#else
+    widget_class->measure = gtk_xournal_measure;
+    widget_class->size_allocate = gtk_xournal_size_allocate;
+    widget_class->snapshot = gtk_xournal_snapshot;
 #endif
 
     G_OBJECT_CLASS(cptr)->dispose = gtk_xournal_dispose;
@@ -159,8 +172,11 @@ static void gtk_xournal_init(GtkXournal* xournal) {
     GtkWidget* widget = GTK_WIDGET(xournal);
 
     gtk_widget_set_can_focus(widget, true);
+    gtk_widget_set_hexpand(widget, true);
+    gtk_widget_set_vexpand(widget, true);
 }
 
+#if GTK_MAJOR_VERSION == 3
 static void gtk_xournal_get_preferred_width(GtkWidget* widget, gint* minimal_width, gint* natural_width) {
     g_return_if_fail(GTK_IS_XOURNAL(widget));
     GtkXournal* xournal = GTK_XOURNAL(widget);
@@ -206,9 +222,6 @@ static void gtk_xournal_realize(GtkWidget* widget) {
 
     gtk_widget_set_realized(widget, true);
 
-    gtk_widget_set_hexpand(widget, true);
-    gtk_widget_set_vexpand(widget, true);
-
     GtkAllocation allocation;
     gtk_widget_get_allocation(widget, &allocation);
     attributes.window_type = GDK_WINDOW_CHILD;
@@ -226,6 +239,40 @@ static void gtk_xournal_realize(GtkWidget* widget) {
     gtk_widget_set_window(widget, win);
     gtk_widget_register_window(widget, win);
 }
+#else
+static void gtk_xournal_measure(GtkWidget* widget, GtkOrientation orientation, int /*for_size*/, int* minimum,
+                                int* natural, int* /*minimum_baseline*/, int* /*natural_baseline*/) {
+    g_return_if_fail(GTK_IS_XOURNAL(widget));
+    GtkXournal* xournal = GTK_XOURNAL(widget);
+    g_return_if_fail(xournal->layout);
+    if (orientation == GTK_ORIENTATION_HORIZONTAL) {
+        *minimum = *natural = xournal->layout->getMinimalPixelWidth();
+    } else {
+        *minimum = *natural = xournal->layout->getMinimalPixelHeight();
+    }
+}
+
+static void gtk_xournal_size_allocate(GtkWidget* widget, int width, int height, int /*baseline*/) {
+    g_return_if_fail(widget != nullptr);
+    g_return_if_fail(GTK_IS_XOURNAL(widget));
+
+    GtkXournal* xournal = GTK_XOURNAL(widget);
+
+    gtk_adjustment_set_page_size(xournal->hadjustment, width);
+    gtk_adjustment_set_page_size(xournal->vadjustment, height);
+
+    gtk_xournal_get_layout(widget)->recomputeCenteringPadding(width, height);
+}
+
+static void gtk_xournal_snapshot(GtkWidget* widget, GtkSnapshot* snapshot) {
+    graphene_rect_t bounds;
+    graphene_rect_init(&bounds, 0.f, 0.f, static_cast<float>(gtk_widget_get_width(widget)),
+                       static_cast<float>(gtk_widget_get_height(widget)));
+    cairo_t* cr = gtk_snapshot_append_cairo(snapshot, &bounds);
+    gtk_xournal_draw(widget, cr);
+    cairo_destroy(cr);
+}
+#endif
 
 static void gtk_xournal_draw_shadow(GtkXournal* xournal, cairo_t* cr, int left, int top, int width, int height,
                                     bool selected) {
@@ -274,7 +321,15 @@ void gtk_xournal_repaint_area(GtkWidget* widget, int x1, int y1, int x2, int y2)
     int width = ceil_cast<int>(rg.maxX) - minX;
     int height = ceil_cast<int>(rg.maxY) - minY;
 
+#if GTK_MAJOR_VERSION == 3
     gtk_widget_queue_draw_area(widget, minX, minY, width, height);
+#else
+    (void)minX;
+    (void)minY;
+    (void)width;
+    (void)height;
+    gtk_widget_queue_draw(widget);
+#endif
 }
 
 static auto gtk_xournal_draw(GtkWidget* widget, cairo_t* cr) -> gboolean {
