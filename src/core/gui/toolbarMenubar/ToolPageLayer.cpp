@@ -38,9 +38,9 @@ ShowLayerEntry::ShowLayerEntry(LayerController* lc, Layer::Index id) noexcept: c
         Layer::Index id;
     };
     this->callbackHandler =
-            g_signal_connect_data(checkButton, "toggled", G_CALLBACK(+[](GtkToggleButton* btn, gpointer data) {
+            g_signal_connect_data(checkButton, "toggled", G_CALLBACK(+[](GtkCheckButton* btn, gpointer data) {
                                       Data* d = reinterpret_cast<Data*>(data);
-                                      d->lc->setLayerVisible(d->id, gtk_toggle_button_get_active(btn));
+                                      d->lc->setLayerVisible(d->id, gtk_check_button_get_active(btn));
                                   }),
                                   new Data{lc, id}, xoj::util::closure_notify_cb<Data>, GConnectFlags(0));
     gtk_widget_set_margin_end(checkButton, 4);
@@ -102,7 +102,7 @@ static std::tuple<GtkWidget*, std::vector<ShowLayerEntry>, std::vector<std::pair
         gtk_actionable_set_action_name(GTK_ACTIONABLE(btn), actionName.c_str());
         gtk_actionable_set_action_target_value(GTK_ACTIONABLE(btn), xoj::util::makeGVariantSPtr(id).get());
         // Callback to hide the popover when a new layer is selected
-        auto sig = g_signal_connect_object(btn, "toggled", G_CALLBACK(+[](GtkToggleButton*, gpointer popover) {
+        auto sig = g_signal_connect_object(btn, "toggled", G_CALLBACK(+[](GtkCheckButton*, gpointer popover) {
             gtk_popover_popdown(GTK_POPOVER(popover)); }), popover, GConnectFlags(0));
         // Block this callback for now, otherwise it is called when the grid is added to the popover
         g_signal_handler_block(btn, sig);
@@ -136,7 +136,9 @@ static std::tuple<GtkWidget*, std::vector<ShowLayerEntry>, std::vector<std::pair
         gtk_grid_attach(grid, entries.emplace_back(lc, id).checkButton, 1, y, 1, 1);
     }
 
+#if GTK_MAJOR_VERSION == 3
     gtk_widget_show_all(GTK_WIDGET(grid));
+#endif
     return {GTK_WIDGET(grid), std::move(entries), std::move(radioButtons)};
 }
 
@@ -175,7 +177,9 @@ static GtkBox* makePopoverContent() {
     addSpecialButton(box, _("Add a layer above the active layer"), Action::LAYER_NEW_ABOVE_CURRENT);
     addSpecialButton(box, _("Add a layer below the active layer"), Action::LAYER_NEW_BELOW_CURRENT);
     gtk_box_append(box, gtk_separator_new(GTK_ORIENTATION_HORIZONTAL));
+#if GTK_MAJOR_VERSION == 3
     gtk_widget_show_all(GTK_WIDGET(box));
+#endif
     return box;
 }
 
@@ -300,7 +304,7 @@ ToolPageLayer::~ToolPageLayer() = default;
 auto ToolPageLayer::getToolDisplayName() const -> std::string { return _("Layer Combo"); }
 
 auto ToolPageLayer::getNewToolIcon() const -> GtkWidget* {
-    return gtk_image_new_from_icon_name(this->iconName.c_str(), GTK_ICON_SIZE_SMALL_TOOLBAR);
+    return gtk_image_new_from_icon_name(this->iconName.c_str());
 }
 
 auto ToolPageLayer::createItem(bool horizontal) -> xoj::util::WidgetSPtr {
