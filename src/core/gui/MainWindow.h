@@ -106,7 +106,11 @@ public:
     void updateColorscheme();
 
     const ToolbarWidgetArray& getToolbarWidgets() const;
+#if GTK_MAJOR_VERSION == 3
     const char* getToolbarName(GtkToolbar* toolbar) const;
+#else
+    const char* getToolbarName(GtkWidget* toolbar) const;
+#endif
 
     Layout* getLayout() const;
 
@@ -144,11 +148,13 @@ private:
      */
     static void windowMaximizedCallback(GObject* window, GParamSpec*, MainWindow* win);
 
+#if GTK_MAJOR_VERSION == 3
     /**
      * Callback for drag & drop files
      */
     static void dragDataRecived(GtkWidget* widget, GdkDragContext* dragContext, gint x, gint y, GtkSelectionData* data,
                                 guint info, guint time, MainWindow* win);
+#endif
 
     /**
      * Load Overall CSS file with custom icons, other styling and potentially, user changes

@@ -143,6 +143,7 @@ MainWindow::MainWindow(GladeSearchpath* gladeSearchPath, Control* control, GtkAp
         control->setShowMenubar(control->getSettings()->isMenubarVisible());
     });
 
+#if GTK_MAJOR_VERSION == 3
     // Drag and Drop
     g_signal_connect(this->window, "drag-data-received", G_CALLBACK(dragDataRecived), this);
 
@@ -150,6 +151,7 @@ MainWindow::MainWindow(GladeSearchpath* gladeSearchPath, Control* control, GtkAp
     gtk_drag_dest_add_uri_targets(this->window);
     gtk_drag_dest_add_image_targets(this->window);
     gtk_drag_dest_add_text_targets(this->window);
+#endif
 
     g_signal_connect(gtk_widget_get_settings(this->window), "notify::gtk-theme-name", G_CALLBACK(themeCallback), this);
     g_signal_connect(gtk_widget_get_settings(this->window), "notify::gtk-application-prefer-dark-theme",
@@ -358,6 +360,7 @@ auto cancellable_cancel(GCancellable* cancel) -> bool {
     return false;
 }
 
+#if GTK_MAJOR_VERSION == 3
 void MainWindow::dragDataRecived(GtkWidget* widget, GdkDragContext* dragContext, gint x, gint y, GtkSelectionData* data,
                                  guint info, guint time, MainWindow* win) {
     GtkWidget* source = gtk_drag_get_source_widget(dragContext);
@@ -429,6 +432,7 @@ void MainWindow::dragDataRecived(GtkWidget* widget, GdkDragContext* dragContext,
 
     gtk_drag_finish(dragContext, false, false, time);
 }
+#endif
 
 auto MainWindow::getControl() const -> Control* { return control; }
 
@@ -619,9 +623,15 @@ void MainWindow::setToolbarVisible(bool visible) {
 
     settings->setToolbarVisible(visible);
     for (auto& w: this->toolbarWidgets) {
+#if GTK_MAJOR_VERSION == 3
         if (!visible || (gtk_toolbar_get_n_items(GTK_TOOLBAR(w.get())) != 0)) {
             gtk_widget_set_visible(w.get(), visible);
         }
+#else
+        if (!visible || (gtk_widget_get_first_child(w.get()) != nullptr)) {
+            gtk_widget_set_visible(w.get(), visible);
+        }
+#endif
     }
 }
 
@@ -699,7 +709,11 @@ auto MainWindow::getSelectedToolbar() const -> ToolbarData* { return this->selec
 
 auto MainWindow::getToolbarWidgets() const -> const ToolbarWidgetArray& { return toolbarWidgets; }
 
+#if GTK_MAJOR_VERSION == 3
 auto MainWindow::getToolbarName(GtkToolbar* toolbar) const -> const char* {
+#else
+auto MainWindow::getToolbarName(GtkWidget* toolbar) const -> const char* {
+#endif
     for (size_t i = 0; i < TOOLBAR_DEFINITIONS_LEN; i++) {
         if (static_cast<void*>(this->toolbarWidgets[i].get()) == static_cast<void*>(toolbar)) {
             return TOOLBAR_DEFINITIONS[i].propName;
