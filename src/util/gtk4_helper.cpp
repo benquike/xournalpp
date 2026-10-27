@@ -214,3 +214,7 @@ GtkWidget* gtk_image_new_from_icon_name(const char* name) {
 void gtk_overlay_remove_overlay(GtkOverlay* overlay, GtkWidget* widget) {
     gtk_container_remove(GTK_CONTAINER(overlay), widget);
 }
+
+/**** GtkPaned ****/
+GtkWidget* gtk_paned_get_start_child(GtkPaned* paned) { return gtk_paned_get_child1(paned); }
+GtkWidget* gtk_paned_get_end_child(GtkPaned* paned) { return gtk_paned_get_child2(paned); }
