@@ -8,6 +8,7 @@
 
 #include "control/actions/ActionDatabase.h"
 #include "control/zoom/ZoomControl.h"  // for ZoomControl, DEFA...
+#include "util/gtk4_helper.h"          // for gtk_image_new_from_icon_name
 #include "util/i18n.h"                 // for _
 
 #include "SliderItemCreationHelper.h"
@@ -70,7 +71,7 @@ auto ToolZoomSlider::createItem(bool horizontal) -> xoj::util::WidgetSPtr {
 auto ToolZoomSlider::getToolDisplayName() const -> std::string { return _("Zoom Slider"); }
 
 auto ToolZoomSlider::getNewToolIcon() const -> GtkWidget* {
-    return gtk_image_new_from_icon_name(iconName.c_str(), GTK_ICON_SIZE_SMALL_TOOLBAR);
+    return gtk_image_new_from_icon_name(iconName.c_str());
 }
 
 auto ToolZoomSlider::scaleFunction(double x) -> double { return std::log(x - SCALE_LOG_OFFSET); }
