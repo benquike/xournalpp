@@ -61,14 +61,22 @@ bool isFlatpakInstallation();
 template <typename Fun>
 void execInUiThread(Fun&& callback, gint priority = G_PRIORITY_DEFAULT_IDLE) {
     if constexpr (std::is_function_v<Fun>) {
+#if GTK_MAJOR_VERSION == 3
         gdk_threads_add_idle_full(priority, std::forward<Fun>(callback), nullptr, nullptr);
+#else
+        g_idle_add_full(priority, std::forward<Fun>(callback), nullptr, nullptr);
+#endif
     } else {
         constexpr auto fn = +[](gpointer functor) -> int {
             auto fun = static_cast<Fun*>(functor);
             (*fun)();
             return G_SOURCE_REMOVE;
         };
+#if GTK_MAJOR_VERSION == 3
         gdk_threads_add_idle_full(priority, fn, new auto(std::forward<Fun>(callback)), &xoj::util::destroy_cb<Fun>);
+#else
+        g_idle_add_full(priority, fn, new auto(std::forward<Fun>(callback)), &xoj::util::destroy_cb<Fun>);
+#endif
     }
 }
 
