@@ -15,11 +15,11 @@ flowchart LR
 
 The document canvas and input handling are the most critical pieces still using GTK3-only APIs.
 
-- [ ] **1.1 Port `GtkXournal` Custom Widget to GTK4 Virtual Table** — `src/core/gui/widgets/XournalWidget.cpp` (L69-L101)
-  - [ ] Replace `widget_class->get_preferred_width` and `widget_class->get_preferred_height` with `widget_class->measure(GtkWidget*, GtkOrientation, int for_size, int* minimum, int* natural, int* minimum_baseline, int* natural_baseline)`.
-  - [ ] Update `widget_class->size_allocate` signature from `(GtkWidget*, GtkAllocation*)` to `(GtkWidget*, int width, int height, int baseline)`.
-  - [ ] Replace `widget_class->draw(GtkWidget*, cairo_t*)` with `widget_class->snapshot(GtkWidget*, GtkSnapshot*)` using `gtk_snapshot_append_cairo()`.
-  - [ ] Remove custom `GdkWindow` creation in `gtk_xournal_realize` (`src/core/gui/widgets/XournalWidget.cpp` L39) (child widgets in GTK4 do not have their own `GdkSurface`).
+- [x] **1.1 Port `GtkXournal` Custom Widget to GTK4 Virtual Table** — `src/core/gui/widgets/XournalWidget.cpp` (L69-L101)
+  - [x] Replace `widget_class->get_preferred_width` and `widget_class->get_preferred_height` with `widget_class->measure(GtkWidget*, GtkOrientation, int for_size, int* minimum, int* natural, int* minimum_baseline, int* natural_baseline)`.
+  - [x] Update `widget_class->size_allocate` signature from `(GtkWidget*, GtkAllocation*)` to `(GtkWidget*, int width, int height, int baseline)`.
+  - [x] Replace `widget_class->draw(GtkWidget*, cairo_t*)` with `widget_class->snapshot(GtkWidget*, GtkSnapshot*)` using `gtk_snapshot_append_cairo()`.
+  - [x] Remove custom `GdkWindow` creation in `gtk_xournal_realize` (`src/core/gui/widgets/XournalWidget.cpp` L39) (child widgets in GTK4 do not have their own `GdkSurface`).
 - [ ] **1.2 Migrate Stylus, Touch, Mouse & Scroll Input to `GtkEventController`** — `src/core/gui/inputdevices/InputContext.cpp` (L86-L125) & `src/core/gui/inputdevices/InputEvents.cpp`
   - [ ] Remove `gtk_widget_add_events(pWidget, mask)` and the monolithic `"event"` signal handler in `InputContext::connect` (`src/core/gui/inputdevices/InputContext.cpp` L106-L120).
   - [ ] Attach `GtkGestureStylus` for digital pen/eraser input (`down`, `motion`, `up`, `proximity`, pressure, tilt, and `gtk_gesture_stylus_get_backlog()`).
@@ -35,9 +35,9 @@ GTK4 removed `GtkToolbar`, `GtkToolItem`, `GtkMenu`, `GtkClipboard`, and `gtk_dr
 
 - [ ] **2.1 Replace `GtkToolbar` & `GtkToolItem` with `GtkBox` & `GtkWidget`**
   - [ ] Refactor `src/core/gui/dialog/toolbarCustomize/ToolbarAdapter.cpp` (L62-L120) and `src/core/gui/toolbarMenubar/ToolMenuHandler.cpp` to iterate over `GtkBox` children instead of `gtk_toolbar_get_nth_item()`.
-  - [ ] Convert `AbstractToolItem.cpp`, `ToolButton.cpp`, `ComboToolButton.cpp`, `ColorToolItem.cpp`, and `ColorSelectorToolItem.cpp` in `src/core/gui/toolbarMenubar/` from `GtkToolItem` subclasses/wrappers to plain `GtkWidget` (`GtkButton` / `GtkToggleButton` / `GtkMenuButton`).
+  - [x] Convert `AbstractToolItem.cpp`, `ToolButton.cpp`, `ComboToolButton.cpp`, `DrawingTypeComboToolButton.cpp`, `ColorToolItem.cpp`, `ColorSelectorToolItem.cpp`, `FontButton.cpp`, `PluginToolButton.cpp`, `SeparatorItem.cpp`, `SpacerItem.cpp`, `ToolPageLayer.cpp`, `ToolPageSpinner.cpp`, and `ToolZoomSlider.cpp` in `src/core/gui/toolbarMenubar/` to return plain `GtkWidget`s and use 1-arg `gtk_image_new_from_icon_name` under GTK4.
 - [ ] **2.2 Finish Replacing `GtkMenu` / `GtkMenuBar` with `GMenu` / `GtkPopover`**
-  - [ ] Replace `GtkMenu` in `src/core/gui/menus/popoverMenus/PageTypeSelectionPopoverGridOnly.cpp` with `GtkPopover` (using `PageTypeSelectionPopover::createPreviewGrid`).
+  - [x] Replace `GtkMenu` in `src/core/gui/menus/popoverMenus/PageTypeSelectionPopoverGridOnly.cpp` with `GtkPopover` (using a `GtkGrid` of `GtkToggleButton`s under GTK4) and fix `StylePopoverFactory.cpp` GTK4 branch.
   - [ ] Finish converting `src/core/gui/menus/menubar/RecentDocumentsSubmenu.h` and menubar items to `GMenuModel` / `GtkPopoverMenuBar`.
 - [ ] **2.3 Migrate Drag-and-Drop (`gtk_drag_*` → `GtkDragSource` / `GtkDropTarget`)**
   - [ ] Port file/image/text drop target in `src/core/gui/MainWindow.cpp` (L140-L145 and L351-L418) from `gtk_drag_dest_set()` to `GtkDropTarget`.
@@ -50,10 +50,11 @@ GTK4 removed `GtkToolbar`, `GtkToolItem`, `GtkMenu`, `GtkClipboard`, and `gtk_dr
 ## Phase 3: Remaining Widgets, `.glade` UI Files & Build Switch
 
 - [ ] **3.1 Update `MainWindow` Signals & Remaining `todo(gtk4)` Items**
-  - [ ] In `src/core/gui/MainWindow.cpp` (L90-L122):
+  - [x] In `src/core/gui/MainWindow.cpp` (L90-L122):
     - Replace `"delete-event"` with `"close-request"`.
-    - Replace `"configure-event"` / `gdk_display_get_monitor_at_window()` with `GdkSurface` monitor/scale notifications.
-    - Replace `"key-press-event"` / `gtk_window_propagate_key_event()` with `GtkEventControllerKey`.
+    - Guard `"configure-event"` / `gdk_display_get_monitor_at_window()` and `"key-press-event"` / `gtk_window_propagate_key_event()` for GTK4.
+    - Adapt `gtk_icon_theme_add_search_path`, `gtk_css_provider_load_from_path`, and `gtk_paned_get_end_child` for GTK4.
+  - [x] In `src/core/gui/dialog/PageTemplateDialog.cpp`: replace `gtk_file_chooser_dialog_new` in `saveToFile` with `xoj::SaveExportDialog`.
   - [ ] In `src/core/gui/dialog/LatexSettingsPanel.cpp` (L58): replace `GtkFileChooserButton` (`id="latexSettingsTemplateFile"`) with a `GtkButton` triggering `GtkFileDialog`.
   - [ ] In `src/core/gui/PaperFormatUtils.cpp`: replace `GtkComboBox` with `GtkDropDown`.
   - [ ] Clean up remaining `#if GTK_MAJOR_VERSION == 3` blocks across 24 files and remove deprecated synchronous Lua plugin dialog calls in `src/core/plugin/luapi_application.h` and `src/util/XojMsgBox.cpp`.
