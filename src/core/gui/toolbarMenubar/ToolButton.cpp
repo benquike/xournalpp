@@ -40,26 +40,31 @@ auto ToolButton::createItem(bool horizontal) -> xoj::util::WidgetSPtr {
         xoj::util::gtk::setToggleButtonUnreleasable(GTK_TOGGLE_BUTTON(btn));
     }
 
+    GtkWidget* item = btn;
+    GtkMenuButton* menubutton = nullptr;
+    if (popoverFactory) {
+        menubutton = GTK_MENU_BUTTON(gtk_menu_button_new());
+        gtk_widget_set_can_focus(GTK_WIDGET(menubutton), false);  // todo(gtk4) not necessary anymore
+        gtk_menu_button_set_popover(menubutton, popoverFactory->createPopover());
+        gtk_menu_button_set_direction(menubutton, horizontal ? GTK_ARROW_DOWN : GTK_ARROW_RIGHT);
+
+        GtkBox* box = GTK_BOX(gtk_box_new(horizontal ? GTK_ORIENTATION_HORIZONTAL : GTK_ORIENTATION_VERTICAL, 0));
+        gtk_box_append(box, btn);
+        gtk_box_append(box, GTK_WIDGET(menubutton));
+        item = GTK_WIDGET(box);
+    }
+
+#if GTK_MAJOR_VERSION == 3
     // For the sake of deprecated GtkToolbar, wrap the button in a GtkToolItem
     // Todo(gtk4): remove
     GtkToolItem* it = gtk_tool_item_new();
+    gtk_container_add(GTK_CONTAINER(it), item);
     if (popoverFactory) {
-        GtkMenuButton* menubutton = GTK_MENU_BUTTON(gtk_menu_button_new());
-        gtk_widget_set_can_focus(GTK_WIDGET(menubutton), false);  // todo(gtk4) not necessary anymore
-        gtk_menu_button_set_popover(menubutton, popoverFactory->createPopover());
-        gtk_menu_button_set_direction(menubutton, GTK_ARROW_DOWN);
-
-        GtkBox* box = GTK_BOX(gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0));
-        gtk_box_append(box, btn);
-        gtk_box_append(box, GTK_WIDGET(menubutton));
-
-        gtk_container_add(GTK_CONTAINER(it), GTK_WIDGET(box));
-
         g_signal_connect_object(it, "toolbar-reconfigured", G_CALLBACK(+[](GtkToolItem* it, gpointer box) {
                                     gtk_orientable_set_orientation(GTK_ORIENTABLE(box),
                                                                    gtk_tool_item_get_orientation(it));
                                 }),
-                                box, GConnectFlags(0));
+                                item, GConnectFlags(0));
         g_signal_connect_object(it, "toolbar-reconfigured", G_CALLBACK(+[](GtkToolItem* it, gpointer btn) {
                                     const bool h = gtk_tool_item_get_orientation(it) == GTK_ORIENTATION_HORIZONTAL;
                                     gtk_menu_button_set_direction(GTK_MENU_BUTTON(btn),
@@ -69,9 +74,6 @@ auto ToolButton::createItem(bool horizontal) -> xoj::util::WidgetSPtr {
                                     }
                                 }),
                                 menubutton, GConnectFlags(0));
-
-    } else {
-        gtk_container_add(GTK_CONTAINER(it), GTK_WIDGET(btn));
     }
 
     /// Makes a proxy item for the toolbar's overflow menu
@@ -100,12 +102,15 @@ auto ToolButton::createItem(bool horizontal) -> xoj::util::WidgetSPtr {
     };
     gtk_tool_item_set_proxy_menu_item(it, "", createProxy());
     return xoj::util::WidgetSPtr(GTK_WIDGET(it), xoj::util::adopt);
+#else
+    return xoj::util::WidgetSPtr(item, xoj::util::adopt);
+#endif
 }
 
 auto ToolButton::getToolDisplayName() const -> std::string { return description; }
 
 auto ToolButton::getNewToolIcon() const -> GtkWidget* {
-    return gtk_image_new_from_icon_name(iconName.c_str(), GTK_ICON_SIZE_LARGE_TOOLBAR);
+    return gtk_image_new_from_icon_name(iconName.c_str());
 }
 
 void ToolButton::setPopoverFactory(const PopoverFactory* factory) { popoverFactory = factory; }
