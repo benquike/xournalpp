@@ -20,7 +20,11 @@ auto PluginToolButton::createItem(bool) -> xoj::util::WidgetSPtr {
     GtkWidget* btn = gtk_button_new();
     gtk_widget_set_can_focus(btn, false);  // todo(gtk4) not necessary anymore
 
+#if GTK_MAJOR_VERSION == 3
     gtk_button_set_relief(GTK_BUTTON(btn), GTK_RELIEF_NONE);
+#else
+    gtk_button_set_has_frame(GTK_BUTTON(btn), false);
+#endif
     gtk_button_set_icon_name(GTK_BUTTON(btn), t->iconName.c_str());
     gtk_widget_set_tooltip_text(btn, t->description.c_str());
 
@@ -30,6 +34,7 @@ auto PluginToolButton::createItem(bool) -> xoj::util::WidgetSPtr {
                      }),
                      this->t);
 
+#if GTK_MAJOR_VERSION == 3
     GtkToolItem* it = gtk_tool_item_new();
     gtk_container_add(GTK_CONTAINER(it), btn);
 
@@ -52,12 +57,15 @@ auto PluginToolButton::createItem(bool) -> xoj::util::WidgetSPtr {
     gtk_tool_item_set_proxy_menu_item(it, "", createProxy());
 
     return xoj::util::WidgetSPtr(GTK_WIDGET(it), xoj::util::adopt);
+#else
+    return xoj::util::WidgetSPtr(btn, xoj::util::adopt);
+#endif
 }
 
 auto PluginToolButton::getToolDisplayName() const -> std::string { return this->t->description; }
 
 auto PluginToolButton::getNewToolIcon() const -> GtkWidget* {
-    return gtk_image_new_from_icon_name(t->iconName.c_str(), GTK_ICON_SIZE_SMALL_TOOLBAR);
+    return gtk_image_new_from_icon_name(t->iconName.c_str());
 }
 
 #endif /* ENABLE_PLUGINS */
