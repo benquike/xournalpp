@@ -87,15 +87,11 @@ MainWindow::MainWindow(GladeSearchpath* gladeSearchPath, Control* control, GtkAp
     setSidebarVisible(control->getSettings()->isSidebarVisible());
 
     // Window handler
+#if GTK_MAJOR_VERSION == 3
     g_signal_connect(this->window, "delete-event", xoj::util::wrap_for_g_callback_v<deleteEventCallback>,
                      this->control);
-#if GTK_MAJOR_VERSION == 3
     g_signal_connect(this->window, "notify::is-maximized", xoj::util::wrap_for_g_callback_v<windowMaximizedCallback>,
                      this);
-#else
-    g_signal_connect(this->window, "notify::maximized", xoj::util::wrap_for_g_callback_v<windowMaximizedCallback>,
-                     this);
-#endif
 
     g_signal_connect(
             this->window, "configure-event", G_CALLBACK(+[](GtkWidget* widget, GdkEvent*, gpointer self) -> gboolean {
@@ -119,6 +115,17 @@ MainWindow::MainWindow(GladeSearchpath* gladeSearchPath, Control* control, GtkAp
     };
     g_signal_connect(this->window, "key-press-event", G_CALLBACK(keyPropagate), nullptr);
     g_signal_connect(this->window, "key-release-event", G_CALLBACK(keyPropagate), nullptr);
+#else
+    g_signal_connect(
+            this->window, "close-request",
+            G_CALLBACK(+[](GtkWindow*, gpointer control) -> gboolean {
+                static_cast<Control*>(control)->quit();
+                return true;
+            }),
+            this->control);
+    g_signal_connect(this->window, "notify::maximized", xoj::util::wrap_for_g_callback_v<windowMaximizedCallback>,
+                     this);
+#endif
 
     updateScrollbarSidebarPosition();
 
@@ -273,17 +280,20 @@ void MainWindow::updateColorscheme() {
         }
 
         for (auto& p: iconLoadOrder) {
+#if GTK_MAJOR_VERSION == 3
             gtk_icon_theme_prepend_search_path(gtk_icon_theme_get_default(), char_cast(p.u8string().c_str()));
+#else
+            gtk_icon_theme_add_search_path(gtk_icon_theme_get_for_display(gdk_display_get_default()),
+                                           char_cast(p.u8string().c_str()));
+#endif
         }
     }
 
-    GtkStyleContext* context = gtk_widget_get_style_context(GTK_WIDGET(this->window));
-
     if (this->darkMode) {
-        gtk_style_context_add_class(context, "darkMode");
+        gtk_widget_add_css_class(GTK_WIDGET(this->window), "darkMode");
         g_object_set(gtk_widget_get_settings(this->window), "gtk-application-prefer-dark-theme", true, nullptr);
     } else {
-        gtk_style_context_remove_class(context, "darkMode");
+        gtk_widget_remove_css_class(GTK_WIDGET(this->window), "darkMode");
         g_object_set(gtk_widget_get_settings(this->window), "gtk-application-prefer-dark-theme", false, nullptr);
         if (props.darkSuffix) {  // The active theme is all dark. Remove the trailing "-dark"
             g_object_set(gtk_widget_get_settings(this->window), "gtk-theme-name", props.rootname.c_str(), nullptr);
@@ -318,7 +328,9 @@ void MainWindow::initXournalWidget() {
     this->xournal = std::make_unique<XournalView>(GTK_SCROLLED_WINDOW(winXournal), control, scrollHandling.get());
 
     control->getZoomControl()->initZoomHandler(this->window, winXournal, xournal.get(), control);
+#if GTK_MAJOR_VERSION == 3
     gtk_widget_show_all(winXournal);
+#endif
 }
 
 void MainWindow::setGtkTouchscreenScrollingForDeviceMapping() {
@@ -449,7 +461,7 @@ void MainWindow::updateScrollbarSidebarPosition() {
     int contentWidth = gtk_widget_get_width(this->boxContainerWidget.get());
 
     bool sidebarRight = control->getSettings()->isSidebarOnRight();
-    if (sidebarRight != (gtk_paned_get_child2(paned) == this->sidebarWidget.get())) {
+    if (sidebarRight != (gtk_paned_get_end_child(paned) == this->sidebarWidget.get())) {
         // switch sidebar and main content
         GtkWidget* sidebar = this->sidebarWidget.get();
         GtkWidget* mainContent = this->sidebarVisible ? this->mainContentWidget.get() : nullptr;
@@ -728,9 +740,15 @@ auto MainWindow::getToolMenuHandler() const -> ToolMenuHandler* { return this->t
 void MainWindow::loadMainCSS(GladeSearchpath* gladeSearchPath, const gchar* cssFilename) {
     auto filepath = gladeSearchPath->findFile("", cssFilename);
     xoj::util::GObjectSPtr<GtkCssProvider> provider(gtk_css_provider_new(), xoj::util::adopt);
+#if GTK_MAJOR_VERSION == 3
     gtk_css_provider_load_from_path(provider.get(), char_cast(filepath.u8string().c_str()), nullptr);
     gtk_style_context_add_provider_for_screen(gdk_screen_get_default(), GTK_STYLE_PROVIDER(provider.get()),
                                               GTK_STYLE_PROVIDER_PRIORITY_APPLICATION);
+#else
+    gtk_css_provider_load_from_path(provider.get(), char_cast(filepath.u8string().c_str()));
+    gtk_style_context_add_provider_for_display(gdk_display_get_default(), GTK_STYLE_PROVIDER(provider.get()),
+                                               GTK_STYLE_PROVIDER_PRIORITY_APPLICATION);
+#endif
 }
 
 PdfFloatingToolbox* MainWindow::getPdfToolbox() const { return this->pdfFloatingToolBox.get(); }
