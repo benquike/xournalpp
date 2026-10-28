@@ -169,9 +169,23 @@ auto XojMsgBox::askPluginQuestion(const std::string& pluginName, const std::stri
         gtk_dialog_add_button(GTK_DIALOG(dialog), b.label.c_str(), b.response);
     }
 
+#if GTK_MAJOR_VERSION == 3
     int res = gtk_dialog_run(GTK_DIALOG(dialog));
     gtk_widget_destroy(dialog);
     return res;
+#else
+    int res = GTK_RESPONSE_NONE;
+    bool done = false;
+    xoj::popup::PopupWindowWrapper<XojMsgBox> popup(GTK_DIALOG(dialog), [&res, &done](int r) {
+        res = r;
+        done = true;
+    });
+    popup.show(defaultWindow);
+    while (!done) {
+        g_main_context_iteration(g_main_context_default(), true);
+    }
+    return res;
+#endif
 }
 
 void XojMsgBox::replaceFileQuestion(GtkWindow* win, fs::path file,
@@ -208,7 +222,7 @@ void XojMsgBox::openURL(GtkWindow* win, const char* url) {
     // gvfs is not in MSYS repositories, so we can't use gtk_show_uri_on_window.
     // Instead, we use the native API.
     ShellExecute(nullptr, "open", url, nullptr, nullptr, SW_SHOW);
-#else
+#elif GTK_MAJOR_VERSION == 3
     GError* error = nullptr;
     gtk_show_uri_on_window(win, url, gtk_get_current_event_time(), &error);
 
@@ -218,5 +232,7 @@ void XojMsgBox::openURL(GtkWindow* win, const char* url) {
 
         g_error_free(error);
     }
+#else
+    gtk_show_uri(win, url, GDK_CURRENT_TIME);
 #endif
 }
