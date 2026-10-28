@@ -22,6 +22,7 @@
 
 using xoj::util::Rectangle;
 
+#if GTK_MAJOR_VERSION == 3
 auto onScrolledwindowMainScrollEvent(GtkWidget* widget, GdkEventScroll* event, ZoomControl* zoom) -> bool {
     auto state =
             gdk_event_get_modifier_state(reinterpret_cast<GdkEvent*>(event)) & gtk_accelerator_get_default_mod_mask();
@@ -72,6 +73,7 @@ auto onTouchpadPinchEvent(GtkWidget* widget, GdkEventTouchpadPinch* event, ZoomC
     }
     return false;
 }
+#endif
 
 auto ZoomControl::withZoomStep(ZoomDirection direction, double zoomStep) const -> double {
     double multiplier = 1.0 + zoomStep;
@@ -215,9 +217,59 @@ void ZoomControl::removeZoomListener(ZoomListener* l) {
 void ZoomControl::initZoomHandler(GtkWidget* window, GtkWidget* widget, XournalView* v, Control* c) {
     this->control = c;
     this->view = v;
+#if GTK_MAJOR_VERSION == 3
     gtk_widget_add_events(widget, GDK_TOUCHPAD_GESTURE_MASK);
     g_signal_connect(widget, "scroll-event", xoj::util::wrap_for_g_callback_v<onScrolledwindowMainScrollEvent>, this);
     g_signal_connect(widget, "event", xoj::util::wrap_for_g_callback_v<onTouchpadPinchEvent>, this);
+#else
+    GtkEventController* scrollCtrl = gtk_event_controller_scroll_new(GTK_EVENT_CONTROLLER_SCROLL_VERTICAL);
+    g_signal_connect(
+            scrollCtrl, "scroll",
+            G_CALLBACK(+[](GtkEventControllerScroll* ctrl, gdouble, gdouble dy, gpointer data) -> gboolean {
+                auto* zoom = static_cast<ZoomControl*>(data);
+                auto state = gtk_event_controller_get_current_event_state(GTK_EVENT_CONTROLLER(ctrl)) &
+                             gtk_accelerator_get_default_mod_mask();
+                if (state & ~(GDK_CONTROL_MASK | GDK_SHIFT_MASK)) {
+                    return true;
+                }
+                if (state & GDK_CONTROL_MASK) {
+                    zoom->zoomOneStep(dy < 0 ? ZOOM_IN : ZOOM_OUT);
+                    return true;
+                }
+                return zoom->isZoomPresentationMode();
+            }),
+            this);
+    gtk_widget_add_controller(widget, scrollCtrl);
+
+    GtkGesture* zoomGesture = gtk_gesture_zoom_new();
+    g_signal_connect(
+            zoomGesture, "begin", G_CALLBACK(+[](GtkGesture* g, GdkEventSequence*, gpointer data) {
+                auto* zoom = static_cast<ZoomControl*>(data);
+                if (zoom->isZoomFitMode()) {
+                    zoom->setZoomFitMode(false);
+                }
+                xoj::util::Point<double> center;
+                gtk_gesture_get_bounding_box_center(g, &center.x, &center.y);
+                zoom->startZoomSequence(center);
+            }),
+            this);
+    g_signal_connect(
+            zoomGesture, "scale-changed", G_CALLBACK(+[](GtkGestureZoom*, gdouble scale, gpointer data) {
+                static_cast<ZoomControl*>(data)->zoomSequenceChange(scale, true);
+            }),
+            this);
+    g_signal_connect(
+            zoomGesture, "end", G_CALLBACK(+[](GtkGesture*, GdkEventSequence*, gpointer data) {
+                static_cast<ZoomControl*>(data)->endZoomSequence();
+            }),
+            this);
+    g_signal_connect(
+            zoomGesture, "cancel", G_CALLBACK(+[](GtkGesture*, GdkEventSequence*, gpointer data) {
+                static_cast<ZoomControl*>(data)->cancelZoomSequence();
+            }),
+            this);
+    gtk_widget_add_controller(widget, GTK_EVENT_CONTROLLER(zoomGesture));
+#endif
     g_signal_connect(v->getScrollHandling()->getHorizontal(), "notify::page-size",
                      G_CALLBACK(+[](GObject*, GParamSpec*, gpointer self) {
                          static_cast<ZoomControl*>(self)->updateZoomFitValue();

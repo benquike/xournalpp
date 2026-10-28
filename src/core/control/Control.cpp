@@ -276,7 +276,11 @@ void Control::saveSettings() {
 
     gint width = 0;
     gint height = 0;
+#if GTK_MAJOR_VERSION == 3
     gtk_window_get_size(getGtkWindow(), &width, &height);
+#else
+    gtk_window_get_default_size(getGtkWindow(), &width, &height);
+#endif
 
     if (!this->win->isMaximized()) {
         this->settings->setMainWndSize(width, height);
@@ -434,10 +438,17 @@ void Control::showFloatingToolbox(int x, int y) {
     GtkWidget* mainWindow = GTK_WIDGET(this->getGtkWindow());
     GtkWidget* mainBox = this->getWindow()->get("mainBox");
 
+#if GTK_MAJOR_VERSION == 3
     gint mainBoxX, mainBoxY;
     gtk_widget_translate_coordinates(mainWindow, mainBox, x, y, &mainBoxX, &mainBoxY);
 
     this->getWindow()->getFloatingToolbox()->show(mainBoxX, mainBoxY);
+#else
+    double mainBoxX = 0, mainBoxY = 0;
+    gtk_widget_translate_coordinates(mainWindow, mainBox, x, y, &mainBoxX, &mainBoxY);
+
+    this->getWindow()->getFloatingToolbox()->show(static_cast<int>(mainBoxX), static_cast<int>(mainBoxY));
+#endif
 }
 
 auto Control::copy() -> bool {
