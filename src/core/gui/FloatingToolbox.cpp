@@ -45,6 +45,7 @@ FloatingToolbox::FloatingToolbox(MainWindow* theMainWindow, GtkOverlay* overlay)
 #endif
     // position overlay widgets
     g_signal_connect(overlay, "get-child-position", xoj::util::wrap_for_g_callback_v<getOverlayPosition>, this);
+    gtk_widget_hide(this->floatingToolbox);
 }
 
 

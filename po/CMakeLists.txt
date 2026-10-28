@@ -36,6 +36,17 @@ if (XGETTEXT_FOUND)
 
   gettext_create_translations ("${potfile}" ALL NOUPDATE)
 
+  add_custom_command(TARGET translations POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E make_directory "${CMAKE_BINARY_DIR}/ui"
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different
+      "${CMAKE_BINARY_DIR}/resources-templates/toolbar.ini"
+      "${CMAKE_BINARY_DIR}/ui/toolbar.ini"
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different
+      "${CMAKE_BINARY_DIR}/resources-templates/pagetemplates.ini"
+      "${CMAKE_BINARY_DIR}/ui/pagetemplates.ini"
+    COMMENT "Copying generated ini templates to build ui directory"
+  )
+
 else (XGETTEXT_FOUND)
   message (ERROR "Gettext not found!")
 endif (XGETTEXT_FOUND)

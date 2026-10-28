@@ -97,6 +97,10 @@ if (WIN32)
   target_link_options(xournalpp PRIVATE "-Wl,--export-all-symbols")
 endif()
 
+if (TARGET translations)
+  add_dependencies(xournalpp translations)
+endif()
+
 ###############################
 # Generate icons
 # Todo(fabian): move this into an own windows specific cmake script

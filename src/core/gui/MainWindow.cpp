@@ -82,6 +82,29 @@ MainWindow::MainWindow(GladeSearchpath* gladeSearchPath, Control* control, GtkAp
         this->toolbarWidgets[i].reset(get(TOOLBAR_DEFINITIONS[i].guiName), xoj::util::ref);
     }
 
+#if GTK_MAJOR_VERSION >= 4
+    for (const char* tbName: {"tbTop1", "tbTop2"}) {
+        GtkWidget* tb = get(tbName);
+        if (tb) {
+            GtkWidget* parent = gtk_widget_get_parent(tb);
+            if (GTK_IS_BOX(parent)) {
+                GtkWidget* prevSibling = gtk_widget_get_prev_sibling(tb);
+                g_object_ref(tb);
+                gtk_box_remove(GTK_BOX(parent), tb);
+
+                GtkWidget* scrolled = gtk_scrolled_window_new();
+                gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(scrolled), GTK_POLICY_AUTOMATIC, GTK_POLICY_NEVER);
+                gtk_scrolled_window_set_propagate_natural_width(GTK_SCROLLED_WINDOW(scrolled), true);
+                gtk_scrolled_window_set_min_content_width(GTK_SCROLLED_WINDOW(scrolled), 50);
+                gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(scrolled), tb);
+                g_object_unref(tb);
+
+                gtk_box_insert_child_after(GTK_BOX(parent), scrolled, prevSibling);
+            }
+        }
+    }
+#endif
+
     initXournalWidget();
 
     setSidebarVisible(control->getSettings()->isSidebarVisible());
@@ -281,14 +304,30 @@ void MainWindow::updateColorscheme() {
             }
         }
 
-        for (auto& p: iconLoadOrder) {
 #if GTK_MAJOR_VERSION == 3
+        for (auto& p: iconLoadOrder) {
             gtk_icon_theme_prepend_search_path(gtk_icon_theme_get_default(), char_cast(p.u8string().c_str()));
-#else
-            gtk_icon_theme_add_search_path(gtk_icon_theme_get_for_display(gdk_display_get_default()),
-                                           char_cast(p.u8string().c_str()));
-#endif
         }
+#else
+        GtkIconTheme* iconTheme = gtk_icon_theme_get_for_display(gdk_display_get_default());
+        std::vector<std::string> pathStrings;
+        for (auto it = iconLoadOrder.rbegin(); it != iconLoadOrder.rend(); ++it) {
+            pathStrings.push_back(char_cast(it->u8string().c_str()));
+        }
+        char** existingPaths = gtk_icon_theme_get_search_path(iconTheme);
+        if (existingPaths) {
+            for (char** cur = existingPaths; *cur; ++cur) {
+                pathStrings.emplace_back(*cur);
+            }
+            g_strfreev(existingPaths);
+        }
+        std::vector<const char*> pathPtrs;
+        for (const auto& s: pathStrings) {
+            pathPtrs.push_back(s.c_str());
+        }
+        pathPtrs.push_back(nullptr);
+        gtk_icon_theme_set_search_path(iconTheme, const_cast<const char**>(pathPtrs.data()));
+#endif
     }
 
     if (this->darkMode) {
@@ -320,6 +359,8 @@ void MainWindow::updateColorscheme() {
 
 void MainWindow::initXournalWidget() {
     winXournal = gtk_scrolled_window_new();
+    gtk_widget_set_hexpand(winXournal, true);
+    gtk_widget_set_vexpand(winXournal, true);
 
     setGtkTouchscreenScrollingForDeviceMapping();
 
@@ -628,8 +669,11 @@ void MainWindow::setToolbarVisible(bool visible) {
             gtk_widget_set_visible(w.get(), visible);
         }
 #else
-        if (!visible || (gtk_widget_get_first_child(w.get()) != nullptr)) {
-            gtk_widget_set_visible(w.get(), visible);
+        bool shouldShow = visible && (gtk_widget_get_first_child(w.get()) != nullptr);
+        gtk_widget_set_visible(w.get(), shouldShow);
+        GtkWidget* parent = gtk_widget_get_parent(w.get());
+        if (GTK_IS_SCROLLED_WINDOW(parent)) {
+            gtk_widget_set_visible(parent, shouldShow);
         }
 #endif
     }

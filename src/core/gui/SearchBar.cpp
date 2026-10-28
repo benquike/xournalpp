@@ -65,6 +65,8 @@ SearchBar::SearchBar(Control* control): control(control) {
     cssTextFild = gtk_css_provider_new();
     gtk_style_context_add_provider(gtk_widget_get_style_context(win->get("searchTextField")),
                                    GTK_STYLE_PROVIDER(cssTextFild), GTK_STYLE_PROVIDER_PRIORITY_APPLICATION);
+
+    gtk_widget_hide(win->get("searchBar"));
 }
 
 SearchBar::~SearchBar() { this->control = nullptr; }

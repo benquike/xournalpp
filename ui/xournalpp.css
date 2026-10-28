@@ -23,7 +23,8 @@
 	margin: 7px;
 }
 
-#floatingToolbox box toolbar {
+#floatingToolbox box toolbar,
+#floatingToolbox box .toolbar {
 	background-color: rgba(255, 255, 255, 0);
 }
 
@@ -56,6 +57,7 @@
 }
 
 #floatingToolbox toolbar,
+#floatingToolbox .toolbar,
 #pdfFloatingToolGrid button {
     /*
       The Adaptia GTK theme adds box-shadows to toolbars.
@@ -90,7 +92,8 @@ window.darkMode #pdfFloatingToolGrid  {
 }
 
 /* Add additional padding and a border to make editing toolbars easier. */
-toolbar.editing {
+toolbar.editing,
+.toolbar.editing {
 	padding-top: 4px;
 	padding-bottom: 4px;
 
@@ -120,6 +123,7 @@ toolitem > box > label+label+button
 }
 
 toolbar button,
+.toolbar button,
 popover.toolbar button {
   padding:3px;
 }
@@ -130,6 +134,7 @@ popover.toolbar button {
 }
 
 toolbar button:not(:checked):not(:active):not(:hover),
+.toolbar button:not(:checked):not(:active):not(:hover),
 popover.toolbar button:not(:checked):not(:active):not(:hover){
   border-color:transparent;
   box-shadow:none;

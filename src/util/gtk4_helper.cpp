@@ -344,6 +344,7 @@ void transformNode(xmlNodePtr node, std::string_view parentClass = "", bool pare
 
     if (node->type == XML_ELEMENT_NODE && std::strcmp(reinterpret_cast<const char*>(node->name), "object") == 0) {
         currentClass = getAttr(node, "class");
+        bool isToolbar = (currentClass == "GtkToolbar");
         const auto& classMap = getClassMap();
         if (auto it = classMap.find(currentClass); it != classMap.end()) {
             xmlSetProp(node, reinterpret_cast<const xmlChar*>("class"), reinterpret_cast<const xmlChar*>(it->second));
@@ -354,16 +355,46 @@ void transformNode(xmlNodePtr node, std::string_view parentClass = "", bool pare
                            reinterpret_cast<const xmlChar*>("orientation"));
             }
         }
+        if (isToolbar) {
+            xmlNodePtr styleNode = nullptr;
+            for (xmlNodePtr c = node->children; c; c = c->next) {
+                if (c->type == XML_ELEMENT_NODE && std::strcmp(reinterpret_cast<const char*>(c->name), "style") == 0) {
+                    styleNode = c;
+                    break;
+                }
+            }
+            if (!styleNode) {
+                styleNode = xmlNewChild(node, nullptr, reinterpret_cast<const xmlChar*>("style"), nullptr);
+            }
+            xmlNodePtr classNode = xmlNewChild(styleNode, nullptr, reinterpret_cast<const xmlChar*>("class"), nullptr);
+            xmlSetProp(classNode, reinterpret_cast<const xmlChar*>("name"), reinterpret_cast<const xmlChar*>("toolbar"));
+        }
+
+        bool hasVisible = false;
         isVertical = false;
         for (xmlNodePtr child = node->children; child; child = child->next) {
             if (child->type == XML_ELEMENT_NODE &&
                 std::strcmp(reinterpret_cast<const char*>(child->name), "property") == 0) {
                 std::string propName = getAttr(child, "name");
                 std::replace(propName.begin(), propName.end(), '_', '-');
+                if (propName == "visible") {
+                    hasVisible = true;
+                }
                 if (propName == "orientation" && getContent(child) == "vertical") {
                     isVertical = true;
                 }
             }
+        }
+
+        static const std::unordered_set<std::string_view> nonWidgetClasses = {
+                "GtkAdjustment", "GtkFileFilter", "GtkSizeGroup", "GtkTextBuffer", "GtkListStore",
+                "GtkTreeStore", "GtkTreeSelection", "GtkCellRenderer", "GtkCellRendererText",
+                "GtkCellRendererPixbuf", "GtkCellRendererToggle",
+        };
+        if (!hasVisible && currentClass.rfind("Gtk", 0) == 0 && !nonWidgetClasses.count(currentClass)) {
+            xmlNodePtr vis = xmlNewTextChild(node, nullptr, reinterpret_cast<const xmlChar*>("property"),
+                                             reinterpret_cast<const xmlChar*>("0"));
+            xmlSetProp(vis, reinterpret_cast<const xmlChar*>("name"), reinterpret_cast<const xmlChar*>("visible"));
         }
     }
 
@@ -457,12 +488,19 @@ void transformNode(xmlNodePtr node, std::string_view parentClass = "", bool pare
                                     xmlSetProp(vp, reinterpret_cast<const xmlChar*>("name"),
                                                reinterpret_cast<const xmlChar*>("vexpand"));
                                 } else {
-                                    const char* expProp = isVertical ? "vexpand" : "hexpand";
-                                    xmlNodePtr ep = xmlNewTextChild(siblingObj, nullptr,
-                                                                    reinterpret_cast<const xmlChar*>("property"),
-                                                                    reinterpret_cast<const xmlChar*>("True"));
-                                    xmlSetProp(ep, reinterpret_cast<const xmlChar*>("name"),
-                                               reinterpret_cast<const xmlChar*>(expProp));
+                                    std::string sibId = getAttr(siblingObj, "id");
+                                    std::string sibClass = getAttr(siblingObj, "class");
+                                    if (isVertical && (sibClass == "GtkToolbar" || sibId.find("Toolbar") != std::string::npos ||
+                                                       sibId.rfind("tb", 0) == 0)) {
+                                        // Do not set vexpand on toolbars inside vertical boxes
+                                    } else {
+                                        const char* expProp = isVertical ? "vexpand" : "hexpand";
+                                        xmlNodePtr ep = xmlNewTextChild(siblingObj, nullptr,
+                                                                        reinterpret_cast<const xmlChar*>("property"),
+                                                                        reinterpret_cast<const xmlChar*>("True"));
+                                        xmlSetProp(ep, reinterpret_cast<const xmlChar*>("name"),
+                                                   reinterpret_cast<const xmlChar*>(expProp));
+                                    }
                                 }
                             }
                         }
