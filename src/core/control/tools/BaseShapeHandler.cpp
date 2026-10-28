@@ -20,6 +20,7 @@
 #include "undo/UndoRedoHandler.h"                  // for UndoRedoHandler
 #include "util/Assert.h"                           // for xoj_assert
 #include "util/DispatchPool.h"                     // for DispatchPool
+#include "util/gdk4_helper.h"                      // for GDK_ALT_MASK
 #include "view/overlays/ShapeToolView.h"           // for ShapeToolView
 
 
@@ -52,7 +53,7 @@ void BaseShapeHandler::cancelStroke() {
 }
 
 auto BaseShapeHandler::onKeyEvent(const KeyEvent& event, bool pressed) -> bool {
-    bool isAltDown = event.state & GDK_MOD1_MASK;
+    bool isAltDown = event.state & GDK_ALT_MASK;
     bool isShiftDown = event.state & GDK_SHIFT_MASK;
     bool isControlDown = event.state & GDK_CONTROL_MASK;
     // event->state contains the modifiers' states BEFORE the current event
