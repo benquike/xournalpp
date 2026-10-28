@@ -90,10 +90,16 @@ ToolMenuHandler::~ToolMenuHandler() = default;
 void ToolMenuHandler::freeDynamicToolbarItems() { this->toolbarColorItems.clear(); }
 
 void ToolMenuHandler::unloadToolbar(GtkWidget* toolbar) {
+#if GTK_MAJOR_VERSION == 3
     for (int i = gtk_toolbar_get_n_items(GTK_TOOLBAR(toolbar)) - 1; i >= 0; i--) {
         GtkToolItem* tbItem = gtk_toolbar_get_nth_item(GTK_TOOLBAR(toolbar), i);
         gtk_container_remove(GTK_CONTAINER(toolbar), GTK_WIDGET(tbItem));
     }
+#else
+    while (GtkWidget* child = gtk_widget_get_first_child(toolbar)) {
+        gtk_box_remove(GTK_BOX(toolbar), child);
+    }
+#endif
 
     gtk_widget_hide(toolbar);
 }
@@ -133,7 +139,11 @@ void ToolMenuHandler::load(const ToolbarData* d, GtkWidget* toolbar, const char*
                             this->toolbarColorItems.emplace_back(std::make_unique<ColorToolItem>(namedColor, recolor));
 
                     auto it = item->createToolItem(horizontal);
+#if GTK_MAJOR_VERSION == 3
                     gtk_toolbar_insert(GTK_TOOLBAR(toolbar), GTK_TOOL_ITEM(it.get()), -1);
+#else
+                    gtk_box_append(GTK_BOX(toolbar), it.get());
+#endif
 
                     ToolitemDragDrop::attachMetadataColor(it.get(), dataItem.getId(), paletteIndex, item.get());
 
@@ -145,7 +155,11 @@ void ToolMenuHandler::load(const ToolbarData* d, GtkWidget* toolbar, const char*
                     if (name == item->getId()) {
                         count++;
                         auto it = item->createToolItem(horizontal);
+#if GTK_MAJOR_VERSION == 3
                         gtk_toolbar_insert(GTK_TOOLBAR(toolbar), GTK_TOOL_ITEM(it.get()), -1);
+#else
+                        gtk_box_append(GTK_BOX(toolbar), it.get());
+#endif
 
                         ToolitemDragDrop::attachMetadata(it.get(), dataItem.getId(), item.get());
 

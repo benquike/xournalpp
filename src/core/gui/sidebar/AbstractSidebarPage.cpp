@@ -12,6 +12,7 @@ void AbstractSidebarPage::selectPageNr(size_t page, size_t pdfPage) {}
 auto AbstractSidebarPage::getControl() -> Control* { return this->control; }
 
 void AbstractSidebarPage::setTmpDisabled(bool disabled) {
+#if GTK_MAJOR_VERSION == 3
     GdkCursor* cursor = nullptr;
     if (disabled) {
         cursor = gdk_cursor_new_for_display(gdk_display_get_default(), GDK_WATCH);
@@ -27,4 +28,8 @@ void AbstractSidebarPage::setTmpDisabled(bool disabled) {
     if (cursor) {
         g_object_unref(cursor);
     }
+#else
+    gtk_widget_set_cursor_from_name(this->getWidget(), disabled ? "wait" : nullptr);
+    gtk_widget_set_sensitive(this->getWidget(), !disabled);
+#endif
 }

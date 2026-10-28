@@ -13,13 +13,21 @@
 #include <cairo.h>    // for cairo_set_source_rgb, cairo_fill, cairo_move_to
 #include <gdk/gdk.h>  // for GdkWindowAttr, gdk_window_move_resize, gdk_wind...
 
+#include "util/gtk4_helper.h"
+
 G_DEFINE_TYPE(ZoomCallib, zoomcallib, GTK_TYPE_WIDGET);
 
+#if GTK_MAJOR_VERSION == 3
 static void zoomcallib_get_preferred_width(GtkWidget* widget, gint* minimal_width, gint* natural_width);
 static void zoomcallib_get_preferred_height(GtkWidget* widget, gint* minimal_height, gint* natural_height);
 
 static void zoomcallib_size_allocate(GtkWidget* widget, GtkAllocation* allocation);
 static void zoomcallib_realize(GtkWidget* widget);
+#else
+static void zoomcallib_measure(GtkWidget* widget, GtkOrientation orientation, int for_size, int* minimum, int* natural,
+                               int* minimum_baseline, int* natural_baseline);
+static void zoomcallib_snapshot(GtkWidget* widget, GtkSnapshot* snapshot);
+#endif
 static auto zoomcallib_draw(GtkWidget* widget, cairo_t* cr) -> gboolean;
 
 void zoomcallib_set_val(ZoomCallib* callib, gint val) {
@@ -37,16 +45,22 @@ static void zoomcallib_class_init(ZoomCallibClass* klass) {
 
     widget_class = reinterpret_cast<GtkWidgetClass*>(klass);
 
+#if GTK_MAJOR_VERSION == 3
     widget_class->realize = zoomcallib_realize;
     widget_class->size_allocate = zoomcallib_size_allocate;
 
     widget_class->draw = zoomcallib_draw;
     widget_class->get_preferred_width = zoomcallib_get_preferred_width;
     widget_class->get_preferred_height = zoomcallib_get_preferred_height;
+#else
+    widget_class->measure = zoomcallib_measure;
+    widget_class->snapshot = zoomcallib_snapshot;
+#endif
 }
 
 static void zoomcallib_init(ZoomCallib* zc) { zc->val = 72; }
 
+#if GTK_MAJOR_VERSION == 3
 static void zoomcallib_get_preferred_width(GtkWidget* widget, gint* minimal_width, gint* natural_width) {
     *minimal_width = *natural_width = 200;
 }
@@ -95,6 +109,20 @@ static void zoomcallib_realize(GtkWidget* widget) {
 
     gdk_window_set_user_data(gtk_widget_get_window(widget), widget);
 }
+#else
+static void zoomcallib_measure(GtkWidget* widget, GtkOrientation orientation, int for_size, int* minimum, int* natural,
+                               int* minimum_baseline, int* natural_baseline) {
+    *minimum = *natural = (orientation == GTK_ORIENTATION_HORIZONTAL) ? 200 : 75;
+}
+
+static void zoomcallib_snapshot(GtkWidget* widget, GtkSnapshot* snapshot) {
+    graphene_rect_t bounds = GRAPHENE_RECT_INIT(0, 0, static_cast<float>(gtk_widget_get_width(widget)),
+                                                static_cast<float>(gtk_widget_get_height(widget)));
+    cairo_t* cr = gtk_snapshot_append_cairo(snapshot, &bounds);
+    zoomcallib_draw(widget, cr);
+    cairo_destroy(cr);
+}
+#endif
 
 static auto zoomcallib_draw(GtkWidget* widget, cairo_t* cr) -> gboolean {
     if (!IS_ZOOM_CALLIB(widget)) {
@@ -102,19 +130,22 @@ static auto zoomcallib_draw(GtkWidget* widget, cairo_t* cr) -> gboolean {
     }
 
     cairo_text_extents_t extents;
-    GtkAllocation allocation;
 
     cairo_set_source_rgb(cr, 1, 1, 1);
     cairo_paint(cr);
 
-    gtk_widget_get_allocation(widget, &allocation);
+    const int allocWidth = gtk_widget_get_width(widget);
+#if GTK_MAJOR_VERSION == 3
+    const int h = gtk_widget_get_allocated_height(widget);
+#else
+    const int h = gtk_widget_get_height(widget);
+#endif
 
     gdouble hafCm = (ZOOM_CALLIB(widget)->val / 2.54) / 2;
 
-    int h = allocation.height;
     int height = 50;
     if (h < height) {
-        height = allocation.height - 10;
+        height = h - 10;
     }
 
 
@@ -122,7 +153,7 @@ static auto zoomcallib_draw(GtkWidget* widget, cairo_t* cr) -> gboolean {
     cairo_set_font_size(cr, 13);
 
     auto cx = [x_base = 2, hafCm](int i) { return x_base + i * hafCm; };
-    for (int i = 0; cx(i) < allocation.width; ++i) {
+    for (int i = 0; cx(i) < allocWidth; ++i) {
         gdouble x = cx(i);
 
         int y = 0;
@@ -138,7 +169,7 @@ static auto zoomcallib_draw(GtkWidget* widget, cairo_t* cr) -> gboolean {
 
         cairo_fill(cr);
 
-        if (i % 2 == 0 && i != 0 && x < allocation.width - 20) {
+        if (i % 2 == 0 && i != 0 && x < allocWidth - 20) {
             cairo_set_source_rgb(cr, 0, 0, 0);
 
             char* txt = g_strdup_printf("%i", i / 2);

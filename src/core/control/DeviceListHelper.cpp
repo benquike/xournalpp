@@ -52,8 +52,10 @@ auto DeviceListHelper::getDeviceList(Settings* settings, bool ignoreTouchDevices
     GdkSeat* defaultSeat = gdk_display_get_default_seat(display);
     GdkDevice* pointer = gdk_seat_get_pointer(defaultSeat);
     GdkSeat* pointerSeat = gdk_device_get_seat(pointer);
-#if GTK_MAJOR_VERSION == 3
+#if GDK_MAJOR_VERSION == 3
+    G_GNUC_BEGIN_IGNORE_DEPRECATIONS
     auto* pointerSlaves = gdk_seat_get_slaves(pointerSeat, GDK_SEAT_CAPABILITY_ALL_POINTING);
+    G_GNUC_END_IGNORE_DEPRECATIONS
 #else
     auto* pointerSlaves = gdk_seat_get_devices(pointerSeat, GDK_SEAT_CAPABILITY_ALL_POINTING);
 #endif
@@ -101,7 +103,7 @@ auto InputDevice::getType() const -> std::string {
             return _("mouse");
         case GDK_SOURCE_PEN:
             return _("pen");
-#if GTK_MAJOR_VERSION == 3
+#if GDK_MAJOR_VERSION == 3
         case GDK_SOURCE_ERASER:
             return _("eraser");
         case GDK_SOURCE_CURSOR:

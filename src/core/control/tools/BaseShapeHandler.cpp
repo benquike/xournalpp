@@ -53,7 +53,11 @@ void BaseShapeHandler::cancelStroke() {
 }
 
 auto BaseShapeHandler::onKeyEvent(const KeyEvent& event, bool pressed) -> bool {
+#if GDK_MAJOR_VERSION == 3
+    bool isAltDown = event.state & GDK_MOD1_MASK;
+#else
     bool isAltDown = event.state & GDK_ALT_MASK;
+#endif
     bool isShiftDown = event.state & GDK_SHIFT_MASK;
     bool isControlDown = event.state & GDK_CONTROL_MASK;
     // event->state contains the modifiers' states BEFORE the current event
