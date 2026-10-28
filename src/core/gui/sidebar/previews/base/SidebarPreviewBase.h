@@ -85,7 +85,11 @@ public:
     /**
      * Opens a context menu, at the current cursor position.
      */
+#if GTK_MAJOR_VERSION == 3
     void openPreviewContextMenu(GdkEvent* currentEvent);
+#else
+    void openPreviewContextMenu(double x, double y);
+#endif
 
 private:
     /**
@@ -116,7 +120,11 @@ protected:
      * This must be populated by the derived classes constructors.
      * It must be a GtkPopover parented (gtk_widget_set_parent()) by this->miniaturesContainer
      */
+#if GTK_MAJOR_VERSION == 3
     xoj::util::GObjectSPtr<GtkMenu> contextMenu;
+#else
+    xoj::util::GObjectSPtr<GtkPopover> contextMenu;
+#endif
 
     /**
      * The currently selected entry in the sidebar, starting from 0

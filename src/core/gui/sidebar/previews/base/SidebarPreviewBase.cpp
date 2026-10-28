@@ -50,15 +50,29 @@ SidebarPreviewBase::SidebarPreviewBase(Control* control, const char* menuId, con
 
     Builder builder(control->getGladeSearchPath(), XML_FILE);
     GMenuModel* menu = G_MENU_MODEL(builder.getObject(menuId));
+#if GTK_MAJOR_VERSION == 3
     contextMenu.reset(GTK_MENU(gtk_menu_new_from_model(menu)), xoj::util::adopt);
     gtk_menu_attach_to_widget(contextMenu.get(), mainBox.get(), nullptr);
+#else
+    contextMenu.reset(GTK_POPOVER(gtk_popover_menu_new_from_model(menu)), xoj::util::adopt);
+    gtk_widget_set_parent(GTK_WIDGET(contextMenu.get()), GTK_WIDGET(miniaturesContainer.get()));
+#endif
 
     gtk_box_append(GTK_BOX(mainBox.get()), builder.get(toolbarId));
 
+#if GTK_MAJOR_VERSION == 3
     gtk_widget_show_all(mainBox.get());
+#endif
 }
 
-SidebarPreviewBase::~SidebarPreviewBase() { this->control->removeChangedDocumentListener(this); }
+SidebarPreviewBase::~SidebarPreviewBase() {
+#if GTK_MAJOR_VERSION >= 4
+    if (contextMenu) {
+        gtk_widget_unparent(GTK_WIDGET(contextMenu.get()));
+    }
+#endif
+    this->control->removeChangedDocumentListener(this);
+}
 
 void SidebarPreviewBase::enableSidebar() {
     if (!this->enabled) {
@@ -128,17 +142,27 @@ auto SidebarPreviewBase::scrollToPreview(SidebarPreviewBase* sidebar) -> bool {
         GtkAdjustment* vadj = gtk_scrolled_window_get_vadjustment(GTK_SCROLLED_WINDOW(sidebar->scrollableBox.get()));
         GtkWidget* widget = p->getWidget();
 
+#if GTK_MAJOR_VERSION == 3
         GtkAllocation allocation;
         gtk_widget_get_allocation(widget, &allocation);
         int x = allocation.x;
         int y = allocation.y;
+        int height = allocation.height;
+#else
+        double dx = 0;
+        double dy = 0;
+        gtk_fixed_get_child_position(sidebar->miniaturesContainer.get(), widget, &dx, &dy);
+        int x = static_cast<int>(dx);
+        int y = static_cast<int>(dy);
+        int height = gtk_widget_get_height(widget);
+#endif
 
         if (x == -1) {
             g_idle_add(xoj::util::wrap_for_once_v<scrollToPreview>, sidebar);
             return false;
         }
 
-        gtk_adjustment_clamp_page(vadj, y, y + allocation.height);
+        gtk_adjustment_clamp_page(vadj, y, y + height);
     }
     return false;
 }
@@ -147,6 +171,14 @@ void SidebarPreviewBase::pageDeleted(size_t page) {}
 
 void SidebarPreviewBase::pageInserted(size_t page) {}
 
+#if GTK_MAJOR_VERSION == 3
 void SidebarPreviewBase::openPreviewContextMenu(GdkEvent* currentEvent) {
     gtk_menu_popup_at_pointer(contextMenu.get(), currentEvent);
 }
+#else
+void SidebarPreviewBase::openPreviewContextMenu(double x, double y) {
+    GdkRectangle rect = {static_cast<int>(x), static_cast<int>(y), 1, 1};
+    gtk_popover_set_pointing_to(contextMenu.get(), &rect);
+    gtk_popover_popup(contextMenu.get());
+}
+#endif

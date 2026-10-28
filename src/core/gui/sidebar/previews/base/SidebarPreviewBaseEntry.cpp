@@ -22,6 +22,7 @@ SidebarPreviewBaseEntry::SidebarPreviewBaseEntry(SidebarPreviewBase* sidebar, co
         sidebar(sidebar), page(page), button(gtk_button_new(), xoj::util::adopt) {
 
     updateSize();
+#if GTK_MAJOR_VERSION == 3
     gtk_widget_set_events(this->button.get(), GDK_EXPOSURE_MASK);
 
     g_signal_connect(this->button.get(), "draw", G_CALLBACK(drawCallback), this);
@@ -44,6 +45,38 @@ SidebarPreviewBaseEntry::SidebarPreviewBaseEntry(SidebarPreviewBase* sidebar, co
         return false;
     });
     g_signal_connect_after(this->button.get(), "button-press-event", clickCallback, this);
+#else
+    GtkWidget* drawingArea = gtk_drawing_area_new();
+    gtk_drawing_area_set_draw_func(
+            GTK_DRAWING_AREA(drawingArea),
+            +[](GtkDrawingArea*, cairo_t* cr, int, int, gpointer self) {
+                static_cast<SidebarPreviewBaseEntry*>(self)->paint(cr);
+            },
+            this, nullptr);
+    gtk_button_set_child(GTK_BUTTON(this->button.get()), drawingArea);
+
+    g_signal_connect(this->button.get(), "clicked", G_CALLBACK(+[](GtkButton*, gpointer self) {
+                         static_cast<SidebarPreviewBaseEntry*>(self)->mouseButtonPressCallback();
+                     }),
+                     this);
+
+    GtkGesture* gesture = gtk_gesture_click_new();
+    gtk_gesture_single_set_button(GTK_GESTURE_SINGLE(gesture), GDK_BUTTON_SECONDARY);
+    g_signal_connect(
+            gesture, "pressed", G_CALLBACK(+[](GtkGestureClick*, gint, gdouble x, gdouble y, gpointer d) {
+                auto* self = static_cast<SidebarPreviewBaseEntry*>(d);
+                self->mouseButtonPressCallback();
+                graphene_point_t pt = GRAPHENE_POINT_INIT(static_cast<float>(x), static_cast<float>(y));
+                graphene_point_t outPt;
+                if (gtk_widget_compute_point(self->button.get(), self->sidebar->getWidget(), &pt, &outPt)) {
+                    self->sidebar->openPreviewContextMenu(outPt.x, outPt.y);
+                } else {
+                    self->sidebar->openPreviewContextMenu(x, y);
+                }
+            }),
+            this);
+    gtk_widget_add_controller(this->button.get(), GTK_EVENT_CONTROLLER(gesture));
+#endif
 }
 
 SidebarPreviewBaseEntry::~SidebarPreviewBaseEntry() {

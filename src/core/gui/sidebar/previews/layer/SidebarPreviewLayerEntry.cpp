@@ -40,7 +40,9 @@ SidebarPreviewLayerEntry::SidebarPreviewLayerEntry(SidebarPreviewLayers* sidebar
     gtk_box_append(GTK_BOX(box.get()), this->button.get());
     gtk_box_append(GTK_BOX(box.get()), cbVisible);
 
+#if GTK_MAJOR_VERSION == 3
     gtk_widget_show_all(box.get());
+#endif
 }
 
 SidebarPreviewLayerEntry::~SidebarPreviewLayerEntry() {

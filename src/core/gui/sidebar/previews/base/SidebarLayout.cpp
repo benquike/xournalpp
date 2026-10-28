@@ -103,5 +103,7 @@ void SidebarLayout::layout(SidebarPreviewBase* sidebar) {
     }
 
     gtk_widget_set_size_request(GTK_WIDGET(w), width, y);
+#if GTK_MAJOR_VERSION == 3
     gtk_widget_show_all(GTK_WIDGET(w));
+#endif
 }
