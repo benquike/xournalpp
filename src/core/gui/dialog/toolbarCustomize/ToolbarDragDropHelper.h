@@ -18,8 +18,10 @@ namespace ToolbarDragDropHelper {
 void dragDestAddToolbar(GtkWidget* target);
 void dragSourceAddToolbar(GtkWidget* widget);
 
+#if GTK_MAJOR_VERSION == 3
 auto gdk_context_set_icon_from_image(GdkDragContext* ctx, GtkWidget* image) -> bool;
 
 extern const GdkAtom atomToolItem;
 extern const GtkTargetEntry dropTargetEntry;
+#endif
 };  // namespace ToolbarDragDropHelper

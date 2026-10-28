@@ -32,11 +32,19 @@ public:
 private:
     void cleanupToolbars();
     void prepareToolItems();
+#if GTK_MAJOR_VERSION == 3
     void cleanToolItem(GtkToolItem* it);
     void prepareToolItem(GtkToolItem* it);
+#endif
     void showToolbar();
 
 private:
+    /**
+     * Remove a toolbar item from the tool where it was
+     */
+    void removeFromToolbar(AbstractToolItem* item, const std::string& toolbarName, int id);
+
+#if GTK_MAJOR_VERSION == 3
     /**
      * Drag a Toolitem from toolbar
      */
@@ -47,10 +55,6 @@ private:
      */
     static void toolitemDragEnd(GtkWidget* widget, GdkDragContext* context, void* unused);
 
-    /**
-     * Remove a toolbar item from the tool where it was
-     */
-    void removeFromToolbar(AbstractToolItem* item, const std::string& toolbarName, int id);
     static void toolitemDragDataGet(GtkWidget* widget, GdkDragContext* context, GtkSelectionData* selection_data,
                                     guint info, guint time, ToolbarAdapter* adapter);
 
@@ -73,6 +77,7 @@ private:
      * @return gint position at which drop item should be inserted
      */
     static gint toolbarGetDropIndex(GtkToolbar* toolbar, gint x, gint y, bool horizontal);
+#endif
 
 private:
     GtkWidget* w;

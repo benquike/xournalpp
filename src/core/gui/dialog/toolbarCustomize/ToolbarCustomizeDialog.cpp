@@ -98,19 +98,33 @@ ToolbarCustomizeDialog::ToolbarCustomizeDialog(GladeSearchpath* gladeSearchPath,
     }
 
     GtkWidget* target = GTK_WIDGET(notebook);
+#if GTK_MAJOR_VERSION == 3
     // prepare drag & drop
     gtk_drag_dest_set(target, GTK_DEST_DEFAULT_ALL, nullptr, 0, GDK_ACTION_MOVE);
     ToolbarDragDropHelper::dragDestAddToolbar(target);
 
     g_signal_connect(target, "drag-data-received", G_CALLBACK(dragDataReceived), this);
+#else
+    (void)target;
+#endif
 
     g_signal_connect_swapped(builder.get("btClose"), "clicked", G_CALLBACK(gtk_window_close), window.get());
+#if GTK_MAJOR_VERSION == 3
     g_signal_connect_swapped(window.get(), "delete-event",
                              G_CALLBACK(+[](ToolbarDragDropHandler* h) { h->toolbarConfigDialogClosed(); }), handler);
+#else
+    g_signal_connect_swapped(window.get(), "close-request",
+                             G_CALLBACK(+[](ToolbarDragDropHandler* h) -> gboolean {
+                                 h->toolbarConfigDialogClosed();
+                                 return false;
+                             }),
+                             handler);
+#endif
 }
 
 ToolbarCustomizeDialog::~ToolbarCustomizeDialog() = default;
 
+#if GTK_MAJOR_VERSION == 3
 /**
  * Drag a Toolitem from dialog
  */
@@ -189,6 +203,7 @@ void ToolbarCustomizeDialog::dragDataReceived(GtkWidget* widget, GdkDragContext*
 
     gtk_drag_finish(dragContext, true, false, time);
 }
+#endif
 
 /**
  * builds up the icon list
@@ -207,9 +222,13 @@ auto ToolbarCustomizeDialog::buildToolDataVector(const std::vector<std::unique_p
         gtk_box_append(box, icon);
         gtk_box_append(box, gtk_label_new(name.c_str()));
 
+#if GTK_MAJOR_VERSION == 3
         GtkWidget* ebox = gtk_event_box_new();
         gtk_container_add(GTK_CONTAINER(ebox), GTK_WIDGET(box));
         gtk_widget_show_all(GTK_WIDGET(ebox));
+#else
+        GtkWidget* ebox = GTK_WIDGET(box);
+#endif
 
         auto& data = database.emplace_back();
         data.dlg = this;
@@ -217,6 +236,7 @@ auto ToolbarCustomizeDialog::buildToolDataVector(const std::vector<std::unique_p
         data.item = item.get();
         data.ebox.reset(ebox, xoj::util::adopt);
 
+#if GTK_MAJOR_VERSION == 3
         // make ebox a drag source
         gtk_drag_source_set(ebox, GDK_BUTTON1_MASK, &ToolbarDragDropHelper::dropTargetEntry, 1, GDK_ACTION_MOVE);
         ToolbarDragDropHelper::dragSourceAddToolbar(ebox);
@@ -224,6 +244,7 @@ auto ToolbarCustomizeDialog::buildToolDataVector(const std::vector<std::unique_p
         g_signal_connect(ebox, "drag-begin", G_CALLBACK(toolitemDragBegin), &data);
         g_signal_connect(ebox, "drag-end", G_CALLBACK(toolitemDragEnd), &data);
         g_signal_connect(ebox, "drag-data-get", G_CALLBACK(toolitemDragDataGet), &data);
+#endif
     }
     return database;
 }
@@ -240,6 +261,7 @@ auto ToolbarCustomizeDialog::buildColorDataVector(const Palette& palette) -> std
         gtk_box_append(box, ColorIcon::newGtkImage(namedColor.getColor(), 16, true));
         gtk_box_append(box, gtk_label_new(namedColor.getName().c_str()));
 
+#if GTK_MAJOR_VERSION == 3
         GtkWidget* ebox = gtk_event_box_new();
         gtk_container_add(GTK_CONTAINER(ebox), GTK_WIDGET(box));
         gtk_widget_show_all(GTK_WIDGET(ebox));
@@ -247,15 +269,20 @@ auto ToolbarCustomizeDialog::buildColorDataVector(const Palette& palette) -> std
         // make ebox a drag source
         gtk_drag_source_set(ebox, GDK_BUTTON1_MASK, &ToolbarDragDropHelper::dropTargetEntry, 1, GDK_ACTION_MOVE);
         ToolbarDragDropHelper::dragSourceAddToolbar(ebox);
+#else
+        GtkWidget* ebox = GTK_WIDGET(box);
+#endif
 
         auto& data = database.emplace_back();
         data.dlg = this;
         data.paletteColorIndex = paletteColorIndex;
         data.ebox.reset(ebox, xoj::util::ref);
 
+#if GTK_MAJOR_VERSION == 3
         g_signal_connect(ebox, "drag-begin", G_CALLBACK(toolitemColorDragBegin), &data);
         g_signal_connect(ebox, "drag-end", G_CALLBACK(toolitemColorDragEnd), &data);
         g_signal_connect(ebox, "drag-data-get", G_CALLBACK(toolitemColorDragDataGet), &data);
+#endif
     }
     return database;
 }
@@ -263,6 +290,10 @@ auto ToolbarCustomizeDialog::buildColorDataVector(const Palette& palette) -> std
 void ToolbarCustomizeDialog::show(GtkWindow* parent) {
     gtk_window_set_transient_for(this->window.get(), parent);
 
+#if GTK_MAJOR_VERSION == 3
     gtk_window_set_position(this->window.get(), GTK_WIN_POS_CENTER_ON_PARENT);
     gtk_widget_show_all(GTK_WIDGET(this->window.get()));
+#else
+    gtk_widget_show(GTK_WIDGET(this->window.get()));
+#endif
 }

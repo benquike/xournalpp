@@ -401,7 +401,9 @@ GtkWidget* PageTypeSelectionPopover::createPopover() const {
     gtk_widget_set_margin_bottom(applyToAllPagesButton, 10);
     gtk_box_append(box, applyToAllPagesButton);
 
+#if GTK_MAJOR_VERSION == 3
     gtk_widget_show_all(GTK_WIDGET(box));
+#endif
 
     return popover;
 }

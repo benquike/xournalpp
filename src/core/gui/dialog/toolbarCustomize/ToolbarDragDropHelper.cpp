@@ -7,6 +7,7 @@
 
 namespace ToolbarDragDropHelper {
 
+#if GTK_MAJOR_VERSION == 3
 const GdkAtom atomToolItem = gdk_atom_intern_static_string("application/xournal-ToolbarItem");
 const GtkTargetEntry dropTargetEntry = {const_cast<char*>("move-buffer"), GTK_TARGET_SAME_APP, 1};
 
@@ -68,8 +69,10 @@ auto gdk_context_set_icon_from_image(GdkDragContext* ctx, GtkWidget* widget) -> 
     gtk_drag_set_icon_widget(ctx, widget, -2, -2);
     return false;
 }
+#endif
 
 void dragDestAddToolbar(GtkWidget* target) {
+#if GTK_MAJOR_VERSION == 3
     GtkTargetList* targetList = gtk_drag_dest_get_target_list(target);
     if (targetList) {
         gtk_target_list_ref(targetList);
@@ -84,9 +87,11 @@ void dragDestAddToolbar(GtkWidget* target) {
 
     gtk_drag_dest_set_target_list(target, targetList);
     gtk_target_list_unref(targetList);
+#endif
 }
 
 void dragSourceAddToolbar(GtkWidget* widget) {
+#if GTK_MAJOR_VERSION == 3
     GtkTargetList* targetList = gtk_drag_source_get_target_list(widget);
     if (targetList) {
         // List contains already this type
@@ -101,5 +106,6 @@ void dragSourceAddToolbar(GtkWidget* widget) {
     gtk_target_list_add(targetList, atomToolItem, 0, 0);
     gtk_drag_source_set_target_list(widget, targetList);
     gtk_target_list_unref(targetList);
+#endif
 }
 }  // namespace ToolbarDragDropHelper

@@ -50,6 +50,7 @@ private:
 
 
 private:
+#if GTK_MAJOR_VERSION == 3
     static void dragDataReceived(GtkWidget* widget, GdkDragContext* dragContext, gint x, gint y, GtkSelectionData* data,
                                  guint info, guint time, ToolbarCustomizeDialog* dlg);
     static void toolbarDragLeafeCb(GtkToolbar* toolbar, GdkDragContext* context, guint time,
@@ -71,6 +72,7 @@ private:
     static void toolitemDragEndSeparator(GtkWidget* widget, GdkDragContext* context, void* unused);
     static void toolitemDragDataGetSeparator(GtkWidget* widget, GdkDragContext* context,
                                              GtkSelectionData* selection_data, guint info, guint time, void* unused);
+#endif
 
     // void freeIconview();
 
