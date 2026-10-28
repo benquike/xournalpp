@@ -2448,7 +2448,9 @@ auto Settings::getDeviceClassForDevice(const string& deviceName, GdkInputSource 
 
     InputDeviceTypeOption deviceType = InputDeviceTypeOption::Disabled;
     switch (deviceSource) {
+#if GTK_MAJOR_VERSION == 3
         case GDK_SOURCE_CURSOR:
+#endif
 #if (GDK_MAJOR_VERSION >= 3 && GDK_MINOR_VERSION >= 22)
         case GDK_SOURCE_TABLET_PAD:
 #endif
@@ -2465,9 +2467,11 @@ auto Settings::getDeviceClassForDevice(const string& deviceName, GdkInputSource 
         case GDK_SOURCE_PEN:
             deviceType = InputDeviceTypeOption::Pen;
             break;
+#if GTK_MAJOR_VERSION == 3
         case GDK_SOURCE_ERASER:
             deviceType = InputDeviceTypeOption::Eraser;
             break;
+#endif
         case GDK_SOURCE_TOUCHSCREEN:
             deviceType = InputDeviceTypeOption::Touchscreen;
             break;
