@@ -258,12 +258,15 @@ static int applib_saveAs(lua_State* L) {
             gtk_file_chooser_native_new(_("Save file"), nullptr, GTK_FILE_CHOOSER_ACTION_SAVE, nullptr, nullptr),
             xoj::util::adopt);
 
+#if GTK_MAJOR_VERSION == 3
     // If user tries to overwrite a file, ask if it's OK
     gtk_file_chooser_set_do_overwrite_confirmation(GTK_FILE_CHOOSER(native.get()), TRUE);
+#endif
     // Offer a suggestion for the filename if filename absent
     gtk_file_chooser_set_current_name(GTK_FILE_CHOOSER(native.get()),
                                       filename ? filename : (std::string{_("Untitled")}).c_str());
 
+#if GTK_MAJOR_VERSION == 3
     // Wait until user responds to dialog
     res = gtk_native_dialog_run(GTK_NATIVE_DIALOG(native.get()));
 
@@ -275,6 +278,35 @@ static int applib_saveAs(lua_State* L) {
         g_free(static_cast<gchar*>(filename));
         args_returned = 1;
     }
+#else
+    struct ResponseData {
+        gint res = GTK_RESPONSE_NONE;
+        bool done = false;
+    } data;
+    gulong id = g_signal_connect(
+            native.get(), "response", G_CALLBACK(+[](GtkNativeDialog*, gint r, gpointer d) {
+                auto* p = static_cast<ResponseData*>(d);
+                p->res = r;
+                p->done = true;
+            }),
+            &data);
+    gtk_native_dialog_show(GTK_NATIVE_DIALOG(native.get()));
+    while (!data.done) {
+        g_main_context_iteration(g_main_context_default(), true);
+    }
+    g_signal_handler_disconnect(native.get(), id);
+    res = data.res;
+    if (res == GTK_RESPONSE_ACCEPT) {
+        xoj::util::GObjectSPtr<GFile> file(gtk_file_chooser_get_file(GTK_FILE_CHOOSER(native.get())), xoj::util::adopt);
+        if (file) {
+            auto path = xoj::util::OwnedCString::assumeOwnership(g_file_get_path(file.get()));
+            if (path) {
+                lua_pushlstring(L, path.get(), strlen(path.get()));
+                args_returned = 1;
+            }
+        }
+    }
+#endif
 
     return args_returned;
 }
@@ -366,6 +398,7 @@ static int applib_getFilePath(lua_State* L) {
         gtk_file_chooser_add_filter(GTK_FILE_CHOOSER(native.get()), filterSupported);
     }
 
+#if GTK_MAJOR_VERSION == 3
     // Wait until user responds to dialog
     res = gtk_native_dialog_run(GTK_NATIVE_DIALOG(native.get()));
     // Return the filename chosen to lua
@@ -375,6 +408,36 @@ static int applib_getFilePath(lua_State* L) {
         g_free(static_cast<gchar*>(filename));
         args_returned = 1;
     }
+#else
+    (void)filename;
+    struct ResponseData {
+        gint res = GTK_RESPONSE_NONE;
+        bool done = false;
+    } data;
+    gulong id = g_signal_connect(
+            native.get(), "response", G_CALLBACK(+[](GtkNativeDialog*, gint r, gpointer d) {
+                auto* p = static_cast<ResponseData*>(d);
+                p->res = r;
+                p->done = true;
+            }),
+            &data);
+    gtk_native_dialog_show(GTK_NATIVE_DIALOG(native.get()));
+    while (!data.done) {
+        g_main_context_iteration(g_main_context_default(), true);
+    }
+    g_signal_handler_disconnect(native.get(), id);
+    res = data.res;
+    if (res == GTK_RESPONSE_ACCEPT) {
+        xoj::util::GObjectSPtr<GFile> file(gtk_file_chooser_get_file(GTK_FILE_CHOOSER(native.get())), xoj::util::adopt);
+        if (file) {
+            auto path = xoj::util::OwnedCString::assumeOwnership(g_file_get_path(file.get()));
+            if (path) {
+                lua_pushlstring(L, path.get(), strlen(path.get()));
+                args_returned = 1;
+            }
+        }
+    }
+#endif
     // Destroy the dialog and free memory
     return args_returned;
 }
