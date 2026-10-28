@@ -50,7 +50,13 @@ BaseElementView::BaseElementView(size_t id, BackgroundSelectDialogBase* dlg): dl
 }
 
 BaseElementView::~BaseElementView() {
+#if GTK_MAJOR_VERSION == 3
     gtk_widget_destroy(this->widget);
+#else
+    if (GtkWidget* parent = gtk_widget_get_parent(this->widget)) {
+        gtk_fixed_remove(GTK_FIXED(parent), this->widget);
+    }
+#endif
 
     if (this->crBuffer) {
         cairo_surface_destroy(this->crBuffer);

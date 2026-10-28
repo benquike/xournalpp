@@ -108,4 +108,10 @@ void BackgroundSelectDialogBase::setSelected(size_t selected) {
     }
 }
 
-void BackgroundSelectDialogBase::ok() { gtk_button_clicked(GTK_BUTTON(okButton)); }
+void BackgroundSelectDialogBase::ok() {
+#if GTK_MAJOR_VERSION == 3
+    gtk_button_clicked(GTK_BUTTON(okButton));
+#else
+    g_signal_emit_by_name(okButton, "clicked");
+#endif
+}

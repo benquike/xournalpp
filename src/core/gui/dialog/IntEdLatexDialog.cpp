@@ -23,6 +23,10 @@
 #include "AbstractLatexDialog.h"
 #include "config-features.h"
 
+#if GTK_MAJOR_VERSION >= 4 && !__has_include(<gtksourceview/gtksource.h>)
+#undef ENABLE_GTK_SOURCEVIEW
+#endif
+
 #ifdef ENABLE_GTK_SOURCEVIEW
 #include <gtksourceview/gtksource.h>  // for GTK_SOURCE_VIEW, gtk_sou...
 #endif
@@ -125,7 +129,11 @@ IntEdLatexDialog::IntEdLatexDialog(GladeSearchpath* gladeSearchPath, std::unique
         texBoxCssBuilder << "  font-family: '" << fontName << "';";
         texBoxCssBuilder << " } ";
 
+#if GTK_MAJOR_VERSION == 3
         gtk_css_provider_load_from_data(this->cssProvider.get(), texBoxCssBuilder.str().c_str(), -1, nullptr);
+#else
+        gtk_css_provider_load_from_data(this->cssProvider.get(), texBoxCssBuilder.str().c_str(), -1);
+#endif
 
         // Apply the CSS to both the texBox and the drawing area.
         gtk_style_context_add_provider(gtk_widget_get_style_context(GTK_WIDGET(this->previewDrawingArea)),
@@ -146,6 +154,7 @@ IntEdLatexDialog::IntEdLatexDialog(GladeSearchpath* gladeSearchPath, std::unique
                      }),
                      texCtrl.get());
 
+#if GTK_MAJOR_VERSION == 3
     g_signal_connect(this->getWindow(), "delete-event", G_CALLBACK(+[](GtkWidget*, GdkEvent*, gpointer d) -> gboolean {
                          auto self = static_cast<IntEdLatexDialog*>(d);
                          /**
@@ -157,6 +166,14 @@ IntEdLatexDialog::IntEdLatexDialog(GladeSearchpath* gladeSearchPath, std::unique
                          return false;  // Let the callback from PopupWindowWrapper delete the dialog
                      }),
                      this);
+#else
+    g_signal_connect(this->getWindow(), "close-request", G_CALLBACK(+[](GtkWindow*, gpointer d) -> gboolean {
+                         auto self = static_cast<IntEdLatexDialog*>(d);
+                         g_signal_handlers_disconnect_by_data(self->getTextBuffer(), self->texCtrl.get());
+                         return false;  // Let the callback from PopupWindowWrapper delete the dialog
+                     }),
+                     this);
+#endif
 
     g_signal_connect(this->getWindow(), "show", G_CALLBACK(+[](GtkWidget*, gpointer d) {
                          auto texCtrl = static_cast<LatexController*>(d);

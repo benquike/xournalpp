@@ -10,6 +10,9 @@
 #include <glib.h>         // for g_error_free, GError
 
 #include "config-features.h"  // for ENABLE_GTK_SOURCEVIEW
+#if GTK_MAJOR_VERSION >= 4 && !__has_include(<gtksourceview/gtksource.h>)
+#undef ENABLE_GTK_SOURCEVIEW
+#endif
 #ifdef ENABLE_GTK_SOURCEVIEW
 #include <gtksourceview/gtksource.h>  // for gtk_source_style_scheme_...
 #endif
