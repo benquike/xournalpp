@@ -24,6 +24,7 @@ static GAction* findAction(GtkActionable* w) {
         return nullptr;
     }
     std::string groupname(namesv.substr(0, dotpos));
+#if GTK_MAJOR_VERSION == 3
     GActionGroup* win = gtk_widget_get_action_group(GTK_WIDGET(w), groupname.c_str());
     if (!win) {
         // Most likely the widget just got removed from the toplevel
@@ -34,15 +35,27 @@ static GAction* findAction(GtkActionable* w) {
         g_warning("xoj::util::gtk::findAction: GActionGroup is not a GActionMap");
         return nullptr;
     }
+#else
+    GtkRoot* win = gtk_widget_get_root(GTK_WIDGET(w));
+    if (!win || !G_IS_ACTION_MAP(win)) {
+        g_debug("xoj::util::gtk::findAction: could not find action map on root for group \"%s\"", groupname.data());
+        return nullptr;
+    }
+#endif
     auto shortname = namesv.substr(dotpos + 1);
     return g_action_map_lookup_action(G_ACTION_MAP(win), shortname.data());
 }
 
 void setToggleButtonUnreleasable(GtkToggleButton* btn) {
+#if GTK_MAJOR_VERSION == 3
     // "hierarchy-change" is emitted when the widget is added to/removed from a toplevel's descendance
     // We use this to connect to the suitable GAction signals once the widget has been added to the toolbar
     g_signal_connect(btn, "hierarchy-changed", G_CALLBACK(+[](GtkWidget* btn, GtkWidget*, gpointer) {
                          if (!GTK_IS_WINDOW(gtk_widget_get_toplevel(btn))) {
+#else
+    g_signal_connect(btn, "notify::root", G_CALLBACK(+[](GtkWidget* btn, GParamSpec*, gpointer) {
+                         if (!GTK_IS_WINDOW(gtk_widget_get_root(btn))) {
+#endif
                              return;  // The widget was removed from the hierarchy
                          }
                          GAction* action = findAction(GTK_ACTIONABLE(btn));
@@ -74,10 +87,18 @@ void setWidgetFollowActionEnabled(GtkWidget* w, GAction* a) {
 }
 
 std::optional<double> getWidgetDPI(GtkWidget* w) {
+#if GTK_MAJOR_VERSION == 3
     GdkWindow* win = gtk_widget_get_window(w);
     GdkDisplay* disp = gtk_widget_get_display(w);
     if (win && disp) {
         GdkMonitor* mon = gdk_display_get_monitor_at_window(disp, win);
+#else
+    GtkNative* native = gtk_widget_get_native(w);
+    GdkSurface* surface = native ? gtk_native_get_surface(native) : nullptr;
+    GdkDisplay* disp = gtk_widget_get_display(w);
+    if (surface && disp) {
+        GdkMonitor* mon = gdk_display_get_monitor_at_surface(disp, surface);
+#endif
         if (mon) {
             int h = gdk_monitor_get_height_mm(mon);
             GdkRectangle r;
