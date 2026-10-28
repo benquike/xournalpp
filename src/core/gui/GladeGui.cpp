@@ -38,7 +38,13 @@ GladeGui::GladeGui(GladeSearchpath* gladeSearchPath, const std::string& glade, c
 
 GladeGui::~GladeGui() {
     if (!gtk_widget_get_parent(window)) {
+#if GTK_MAJOR_VERSION == 3
         gtk_widget_destroy(window);
+#else
+        if (GTK_IS_WINDOW(window)) {
+            gtk_window_destroy(GTK_WINDOW(window));
+        }
+#endif
     }
 }
 

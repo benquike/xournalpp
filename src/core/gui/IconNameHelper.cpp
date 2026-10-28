@@ -8,7 +8,12 @@ IconNameHelper::IconNameHelper(Settings* settings): settings(settings) {}
 
 auto IconNameHelper::iconName(const char* icon) const -> std::string {
     std::string xoppName = std::string("xopp-") + icon;
-    auto iconName = this->settings->areStockIconsUsed() && gtk_icon_theme_has_icon(gtk_icon_theme_get_default(), icon) ?
+#if GTK_MAJOR_VERSION == 3
+    GtkIconTheme* theme = gtk_icon_theme_get_default();
+#else
+    GtkIconTheme* theme = gtk_icon_theme_get_for_display(gdk_display_get_default());
+#endif
+    auto iconName = this->settings->areStockIconsUsed() && gtk_icon_theme_has_icon(theme, icon) ?
                             std::string(icon) :
                             xoppName;
     return iconName;

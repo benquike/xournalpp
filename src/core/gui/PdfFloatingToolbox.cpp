@@ -37,7 +37,9 @@ PdfFloatingToolbox::PdfFloatingToolbox(MainWindow* theMainWindow, GtkOverlay* ov
     this->floatingToolbox = theMainWindow->get("pdfFloatingToolbox");
 
     gtk_overlay_add_overlay(overlay, this->floatingToolbox);
+#if GTK_MAJOR_VERSION == 3
     gtk_overlay_set_overlay_pass_through(overlay, this->floatingToolbox, true);
+#endif
 
     g_signal_connect(overlay, "get-child-position", G_CALLBACK(this->getOverlayPosition), this);
 
@@ -103,8 +105,16 @@ auto PdfFloatingToolbox::getOverlayPosition(GtkOverlay* overlay, GtkWidget* widg
         allocation->x = rightOK ? self->position.x + gap : self->position.x - allocation->width - gap;
         allocation->y = bottomOK ? self->position.y + gap : self->position.y - allocation->height - gap;
 
+#if GTK_MAJOR_VERSION == 3
         gtk_widget_translate_coordinates(scrolledWindow, GTK_WIDGET(overlay), allocation->x, allocation->y,
                                          &allocation->x, &allocation->y);
+#else
+        double dx = 0;
+        double dy = 0;
+        gtk_widget_translate_coordinates(scrolledWindow, GTK_WIDGET(overlay), allocation->x, allocation->y, &dx, &dy);
+        allocation->x = static_cast<int>(dx);
+        allocation->y = static_cast<int>(dy);
+#endif
 
         return true;
     }
@@ -139,15 +149,27 @@ void PdfFloatingToolbox::strikethroughCb(GtkButton* button, PdfFloatingToolbox* 
 }
 
 void PdfFloatingToolbox::show() {
+#if GTK_MAJOR_VERSION == 3
     gtk_widget_hide(this->floatingToolbox);  // force showing in new position
     gtk_widget_show_all(this->floatingToolbox);
+#else
+    gtk_widget_set_visible(this->floatingToolbox, false);
+    gtk_widget_set_visible(this->floatingToolbox, true);
+#endif
 }
 
 void PdfFloatingToolbox::copyTextToClipboard() {
+#if GTK_MAJOR_VERSION == 3
     GtkClipboard* clipboard = gtk_widget_get_clipboard(this->theMainWindow->getWindow());
     if (const std::string& text = this->pdfElemSelection->getSelectedText(); !text.empty()) {
         gtk_clipboard_set_text(clipboard, text.c_str(), -1);
     }
+#else
+    GdkClipboard* clipboard = gtk_widget_get_clipboard(this->theMainWindow->getWindow());
+    if (const std::string& text = this->pdfElemSelection->getSelectedText(); !text.empty()) {
+        gdk_clipboard_set_text(clipboard, text.c_str());
+    }
+#endif
 }
 
 void PdfFloatingToolbox::createStrokes(PdfMarkerStyle position, PdfMarkerStyle width, int markerOpacity) {

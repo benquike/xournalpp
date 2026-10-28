@@ -14,6 +14,7 @@
 #include "gui/MainWindow.h"            // for MainWindow
 #include "model/Document.h"            // for Document
 #include "util/PlaceholderString.h"    // for PlaceholderString
+#include "util/gtk4_helper.h"          // for gtk_editable_get_text
 #include "util/i18n.h"                 // for _, FC, _F
 
 SearchBar::SearchBar(Control* control): control(control) {
@@ -101,16 +102,24 @@ void SearchBar::search(const char* text) {
         gtk_label_set_text(GTK_LABEL(lbSearchState), "");
     }
 
+#if GTK_MAJOR_VERSION == 3
     if (found) {
         gtk_css_provider_load_from_data(cssTextFild, "GtkSearchEntry {}", -1, nullptr);
     } else {
         gtk_css_provider_load_from_data(cssTextFild, "GtkSearchEntry { color: #ff0000; }", -1, nullptr);
     }
+#else
+    if (found) {
+        gtk_css_provider_load_from_data(cssTextFild, "entry.search {}", -1);
+    } else {
+        gtk_css_provider_load_from_data(cssTextFild, "entry.search { color: #ff0000; }", -1);
+    }
+#endif
 }
 
 void SearchBar::searchTextChangedCallback(GtkSearchEntry* entry, SearchBar* searchBar) {
     searchBar->searchActive = false;
-    const char* text = gtk_entry_get_text(GTK_ENTRY(entry));
+    const char* text = gtk_editable_get_text(GTK_EDITABLE(entry));
     searchBar->search(text);
 }
 
@@ -121,7 +130,7 @@ void SearchBar::search(Fun next) {
 
     MainWindow* win = control->getWindow();
     GtkWidget* searchTextField = win->get("searchTextField");
-    const char* text = gtk_entry_get_text(GTK_ENTRY(searchTextField));
+    const char* text = gtk_editable_get_text(GTK_EDITABLE(searchTextField));
     GtkWidget* lbSearchState = win->get("lbSearchState");
     if (*text == 0) {
         return;
@@ -190,7 +199,11 @@ void SearchBar::showSearchBar(bool show) {
 
     if (show) {
         GtkWidget* searchTextField = win->get("searchTextField");
+#if GTK_MAJOR_VERSION == 3
         gtk_widget_show_all(searchBar);
+#else
+        gtk_widget_set_visible(searchBar, true);
+#endif
         gtk_widget_grab_focus(searchTextField);
         this->indexInPage = 0;
     } else {
