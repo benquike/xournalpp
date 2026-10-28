@@ -17,7 +17,11 @@ inline auto compareGtkRecentInfo(GtkRecentInfo const& a, GtkRecentInfo const& b)
     auto deconstify = [](auto&& ref) { return const_cast<GtkRecentInfo*>(&ref); };  // NOLINT
     auto a_time = gtk_recent_info_get_modified(deconstify(a));                      // actually const
     auto b_time = gtk_recent_info_get_modified(deconstify(b));
+#if GTK_MAJOR_VERSION == 3
     return Comp<time_t>{}(a_time, b_time);
+#else
+    return Comp<int>{}(g_date_time_compare(a_time, b_time), 0);
+#endif
 }
 
 inline auto operator<(GtkRecentInfo const& a, GtkRecentInfo const& b) -> bool {
@@ -107,9 +111,15 @@ auto RecentManager::getMostRecent() -> GtkRecentInfoSPtr {
     GtkRecentInfo* mostRecent = nullptr;
     for (auto& recent: GListView<GtkRecentInfo>(recent_items)) {
         auto time = gtk_recent_info_get_modified(&recent);
+#if GTK_MAJOR_VERSION == 3
         if (as_signed(time) < 0) {
             continue;
         }
+#else
+        if (time == nullptr) {
+            continue;
+        }
+#endif
         if (getFileType(recent) != XOURNAL_FILE_TYPE) {
             continue;
         }
