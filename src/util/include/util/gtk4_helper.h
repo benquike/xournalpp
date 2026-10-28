@@ -118,4 +118,9 @@ void gtk_overlay_remove_overlay(GtkOverlay* overlay, GtkWidget* widget);
 GtkWidget* gtk_paned_get_start_child(GtkPaned* paned);
 GtkWidget* gtk_paned_get_end_child(GtkPaned* paned);
 
+#else
+
+bool xoj_gtk4_builder_add_from_file(GtkBuilder* builder, const char* filename, GError** error);
+GtkBuilder* xoj_gtk4_builder_new_from_file(const char* filename);
+
 #endif

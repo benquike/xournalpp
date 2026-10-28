@@ -222,4 +222,313 @@ void gtk_overlay_remove_overlay(GtkOverlay* overlay, GtkWidget* widget) {
 GtkWidget* gtk_paned_get_start_child(GtkPaned* paned) { return gtk_paned_get_child1(paned); }
 GtkWidget* gtk_paned_get_end_child(GtkPaned* paned) { return gtk_paned_get_child2(paned); }
 
+#else
+
+#include <algorithm>
+#include <cstring>
+#include <string>
+#include <string_view>
+#include <unordered_map>
+#include <unordered_set>
+#include <vector>
+
+#include <libxml/parser.h>
+#include <libxml/tree.h>
+
+namespace {
+
+const std::unordered_map<std::string_view, const char*>& getClassMap() {
+    static const std::unordered_map<std::string_view, const char*> map = {
+            {"GtkToolbar", "GtkBox"},
+            {"GtkToolItem", "GtkBox"},
+            {"GtkSeparatorToolItem", "GtkSeparator"},
+            {"GtkEventBox", "GtkBox"},
+            {"GtkAlignment", "GtkBox"},
+            {"GtkFileChooserButton", "GtkButton"},
+            {"GtkRadioButton", "GtkCheckButton"},
+            {"GtkButtonBox", "GtkBox"},
+            {"GtkHButtonBox", "GtkBox"},
+            {"GtkVButtonBox", "GtkBox"},
+    };
+    return map;
+}
+
+const std::unordered_set<std::string_view>& getRemovedProps() {
+    static const std::unordered_set<std::string_view> props = {
+            "skip-taskbar-hint",
+            "skip-pager-hint",
+            "type-hint",
+            "gravity",
+            "window-position",
+            "urgency-hint",
+            "startup-id",
+            "icon",
+            "has-resize-grip",
+            "border-width",
+            "shadow-type",
+            "relief",
+            "can-default",
+            "has-default",
+            "has-focus",
+            "is-focus",
+            "receives-default",
+            "always-show-image",
+            "image",
+            "image-position",
+            "use-stock",
+            "stock",
+            "pixbuf",
+            "xpad",
+            "ypad",
+            "caps-lock-warning",
+            "invisible-char",
+            "invisible-char-set",
+            "primary-icon-activatable",
+            "secondary-icon-activatable",
+            "primary-icon-sensitive",
+            "secondary-icon-sensitive",
+            "primary-icon-name",
+            "draw-indicator",
+            "no-show-all",
+            "show-style",
+            "input-purpose",
+            "top-padding",
+            "bottom-padding",
+            "left-padding",
+            "right-padding",
+            "xscale",
+            "yscale",
+            "xalign",
+            "yalign",
+            "toolbar-style",
+            "show-arrow",
+            "icon-size",
+            "homogeneous",
+            "layout-style",
+            "double-buffered",
+            "app-paintable",
+            "events",
+            "extension-events",
+            "composite-child",
+    };
+    return props;
+}
+
+std::string getAttr(xmlNodePtr node, const char* attrName) {
+    xmlChar* val = xmlGetProp(node, reinterpret_cast<const xmlChar*>(attrName));
+    if (!val) {
+        return {};
+    }
+    std::string res(reinterpret_cast<const char*>(val));
+    xmlFree(val);
+    return res;
+}
+
+std::string getContent(xmlNodePtr node) {
+    xmlChar* val = xmlNodeGetContent(node);
+    if (!val) {
+        return {};
+    }
+    std::string res(reinterpret_cast<const char*>(val));
+    xmlFree(val);
+    return res;
+}
+
+bool isTrueVal(std::string_view val) {
+    return val == "True" || val == "true" || val == "1" || val == "yes";
+}
+
+void transformNode(xmlNodePtr node, std::string_view parentClass = "", bool parentVertical = false) {
+    std::string currentClass(parentClass);
+    bool isVertical = parentVertical;
+
+    if (node->type == XML_ELEMENT_NODE && std::strcmp(reinterpret_cast<const char*>(node->name), "object") == 0) {
+        currentClass = getAttr(node, "class");
+        const auto& classMap = getClassMap();
+        if (auto it = classMap.find(currentClass); it != classMap.end()) {
+            xmlSetProp(node, reinterpret_cast<const xmlChar*>("class"), reinterpret_cast<const xmlChar*>(it->second));
+            if (currentClass == "GtkVButtonBox") {
+                xmlNewTextChild(node, nullptr, reinterpret_cast<const xmlChar*>("property"),
+                                reinterpret_cast<const xmlChar*>("vertical"));
+                xmlSetProp(node->last, reinterpret_cast<const xmlChar*>("name"),
+                           reinterpret_cast<const xmlChar*>("orientation"));
+            }
+        }
+        isVertical = false;
+        for (xmlNodePtr child = node->children; child; child = child->next) {
+            if (child->type == XML_ELEMENT_NODE &&
+                std::strcmp(reinterpret_cast<const char*>(child->name), "property") == 0) {
+                std::string propName = getAttr(child, "name");
+                std::replace(propName.begin(), propName.end(), '_', '-');
+                if (propName == "orientation" && getContent(child) == "vertical") {
+                    isVertical = true;
+                }
+            }
+        }
+    }
+
+    std::vector<xmlNodePtr> toRemove;
+    const auto& removedProps = getRemovedProps();
+
+    for (xmlNodePtr child = node->children; child; child = child->next) {
+        if (child->type != XML_ELEMENT_NODE) {
+            continue;
+        }
+        const char* tagName = reinterpret_cast<const char*>(child->name);
+        if (std::strcmp(tagName, "property") == 0) {
+            std::string propName = getAttr(child, "name");
+            std::replace(propName.begin(), propName.end(), '_', '-');
+            xmlSetProp(child, reinterpret_cast<const xmlChar*>("name"),
+                       reinterpret_cast<const xmlChar*>(propName.c_str()));
+
+            if (removedProps.count(propName) > 0) {
+                toRemove.push_back(child);
+            } else if (currentClass == "GtkFileChooserButton" &&
+                       (propName == "action" || propName == "filter" || propName == "title" ||
+                        propName == "create-folders" || propName == "local-only")) {
+                toRemove.push_back(child);
+            } else if (currentClass == "GtkStatusbar" && (propName == "orientation" || propName == "spacing")) {
+                toRemove.push_back(child);
+            } else if (propName == "margin-left") {
+                xmlSetProp(child, reinterpret_cast<const xmlChar*>("name"),
+                           reinterpret_cast<const xmlChar*>("margin-start"));
+            } else if (propName == "margin-right") {
+                xmlSetProp(child, reinterpret_cast<const xmlChar*>("name"),
+                           reinterpret_cast<const xmlChar*>("margin-end"));
+            }
+        } else if (std::strcmp(tagName, "accelerator") == 0 || std::strcmp(tagName, "placeholder") == 0) {
+            toRemove.push_back(child);
+        } else if (std::strcmp(tagName, "packing") == 0) {
+            // Check if parent is <child> and has a sibling <object>
+            xmlNodePtr siblingObj = nullptr;
+            for (xmlNodePtr sib = node->children; sib; sib = sib->next) {
+                if (sib->type == XML_ELEMENT_NODE &&
+                    std::strcmp(reinterpret_cast<const char*>(sib->name), "object") == 0) {
+                    siblingObj = sib;
+                    break;
+                }
+            }
+            if (siblingObj) {
+                if (currentClass == "GtkGrid") {
+                    xmlNodePtr layoutNode =
+                            xmlNewChild(siblingObj, nullptr, reinterpret_cast<const xmlChar*>("layout"), nullptr);
+                    for (xmlNodePtr p = child->children; p; p = p->next) {
+                        if (p->type == XML_ELEMENT_NODE &&
+                            std::strcmp(reinterpret_cast<const char*>(p->name), "property") == 0) {
+                            std::string pname = getAttr(p, "name");
+                            std::replace(pname.begin(), pname.end(), '_', '-');
+                            std::string pval = getContent(p);
+                            const char* newName = nullptr;
+                            if (pname == "left-attach") {
+                                newName = "column";
+                            } else if (pname == "top-attach") {
+                                newName = "row";
+                            } else if (pname == "width") {
+                                newName = "column-span";
+                            } else if (pname == "height") {
+                                newName = "row-span";
+                            }
+                            if (newName) {
+                                xmlNodePtr lp = xmlNewTextChild(layoutNode, nullptr,
+                                                                reinterpret_cast<const xmlChar*>("property"),
+                                                                reinterpret_cast<const xmlChar*>(pval.c_str()));
+                                xmlSetProp(lp, reinterpret_cast<const xmlChar*>("name"),
+                                           reinterpret_cast<const xmlChar*>(newName));
+                            }
+                        }
+                    }
+                } else {
+                    for (xmlNodePtr p = child->children; p; p = p->next) {
+                        if (p->type == XML_ELEMENT_NODE &&
+                            std::strcmp(reinterpret_cast<const char*>(p->name), "property") == 0) {
+                            std::string pname = getAttr(p, "name");
+                            std::replace(pname.begin(), pname.end(), '_', '-');
+                            std::string pval = getContent(p);
+                            if ((pname == "expand" || pname == "resize") && isTrueVal(pval)) {
+                                if (currentClass == "GtkPaned") {
+                                    xmlNodePtr hp = xmlNewTextChild(siblingObj, nullptr,
+                                                                    reinterpret_cast<const xmlChar*>("property"),
+                                                                    reinterpret_cast<const xmlChar*>("True"));
+                                    xmlSetProp(hp, reinterpret_cast<const xmlChar*>("name"),
+                                               reinterpret_cast<const xmlChar*>("hexpand"));
+                                    xmlNodePtr vp = xmlNewTextChild(siblingObj, nullptr,
+                                                                    reinterpret_cast<const xmlChar*>("property"),
+                                                                    reinterpret_cast<const xmlChar*>("True"));
+                                    xmlSetProp(vp, reinterpret_cast<const xmlChar*>("name"),
+                                               reinterpret_cast<const xmlChar*>("vexpand"));
+                                } else {
+                                    const char* expProp = isVertical ? "vexpand" : "hexpand";
+                                    xmlNodePtr ep = xmlNewTextChild(siblingObj, nullptr,
+                                                                    reinterpret_cast<const xmlChar*>("property"),
+                                                                    reinterpret_cast<const xmlChar*>("True"));
+                                    xmlSetProp(ep, reinterpret_cast<const xmlChar*>("name"),
+                                               reinterpret_cast<const xmlChar*>(expProp));
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            toRemove.push_back(child);
+        } else {
+            transformNode(child, currentClass, isVertical);
+            // If <child> is now empty (e.g. only had <placeholder/>), remove it
+            if (std::strcmp(tagName, "child") == 0) {
+                bool hasElem = false;
+                for (xmlNodePtr gc = child->children; gc; gc = gc->next) {
+                    if (gc->type == XML_ELEMENT_NODE) {
+                        hasElem = true;
+                        break;
+                    }
+                }
+                if (!hasElem) {
+                    toRemove.push_back(child);
+                }
+            }
+        }
+    }
+
+    for (xmlNodePtr rem: toRemove) {
+        xmlUnlinkNode(rem);
+        xmlFreeNode(rem);
+    }
+}
+
+}  // namespace
+
+bool xoj_gtk4_builder_add_from_file(GtkBuilder* builder, const char* filename, GError** error) {
+    xmlDocPtr doc = xmlReadFile(filename, nullptr, XML_PARSE_NONET);
+    if (!doc) {
+        return gtk_builder_add_from_file(builder, filename, error);
+    }
+    xmlNodePtr root = xmlDocGetRootElement(doc);
+    if (root) {
+        transformNode(root);
+    }
+    xmlChar* xmlBuff = nullptr;
+    int bufferSize = 0;
+    xmlDocDumpMemoryEnc(doc, &xmlBuff, &bufferSize, "UTF-8");
+    xmlFreeDoc(doc);
+
+    if (!xmlBuff) {
+        return gtk_builder_add_from_file(builder, filename, error);
+    }
+    gboolean ok = gtk_builder_add_from_string(builder, reinterpret_cast<const char*>(xmlBuff), bufferSize, error);
+    xmlFree(xmlBuff);
+    return ok;
+}
+
+GtkBuilder* xoj_gtk4_builder_new_from_file(const char* filename) {
+    GtkBuilder* builder = gtk_builder_new();
+    GError* error = nullptr;
+    if (!xoj_gtk4_builder_add_from_file(builder, filename, &error)) {
+        g_warning("xoj_gtk4_builder_new_from_file: failed to load '%s': %s", filename,
+                  error ? error->message : "unknown error");
+        if (error) {
+            g_error_free(error);
+        }
+    }
+    return builder;
+}
+
 #endif

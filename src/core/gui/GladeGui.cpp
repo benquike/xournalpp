@@ -8,6 +8,7 @@
 #include "util/PlaceholderString.h"  // for PlaceholderString
 #include "util/StringUtils.h"        // for char_cast
 #include "util/XojMsgBox.h"          // for XojMsgBox
+#include "util/gtk4_helper.h"
 #include "util/i18n.h"               // for FS, _F
 
 #include "GladeSearchpath.h"  // for GladeSearchpath
@@ -21,7 +22,11 @@ GladeGui::GladeGui(GladeSearchpath* gladeSearchPath, const std::string& glade, c
     GError* error = nullptr;
     builder.reset(gtk_builder_new(), xoj::util::adopt);
 
+#if GTK_MAJOR_VERSION == 3
     if (!gtk_builder_add_from_file(builder.get(), char_cast(filepath.u8string().c_str()), &error)) {
+#else
+    if (!xoj_gtk4_builder_add_from_file(builder.get(), char_cast(filepath.u8string().c_str()), &error)) {
+#endif
         std::string msg = FS(_F("Error loading glade file \"{1}\" (try to load \"{2}\")") % glade %
                              char_cast(filepath.u8string()));
 
