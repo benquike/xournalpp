@@ -17,10 +17,12 @@ static auto translateEventType(GdkEventType type) -> InputEventType {
         case GDK_BUTTON_PRESS:
         case GDK_TOUCH_BEGIN:
             return BUTTON_PRESS_EVENT;
+#if GDK_MAJOR_VERSION == 3
         case GDK_2BUTTON_PRESS:
             return BUTTON_2_PRESS_EVENT;
         case GDK_3BUTTON_PRESS:
             return BUTTON_3_PRESS_EVENT;
+#endif
         case GDK_BUTTON_RELEASE:
         case GDK_TOUCH_END:
         case GDK_TOUCH_CANCEL:
@@ -75,19 +77,33 @@ auto InputEvents::translateEvent(GdkEvent* sourceEvent, Settings* settings,
     GdkEventType sourceEventType = gdk_event_get_event_type(sourceEvent);
     targetEvent.type = translateEventType(sourceEventType);
 
+#if GDK_MAJOR_VERSION == 3
     targetEvent.device = gdk_event_get_source_device(sourceEvent);
+#else
+    targetEvent.device = gdk_event_get_device(sourceEvent);
+#endif
     targetEvent.deviceClass = translateDeviceType(targetEvent.device, settings);
 
     targetEvent.deviceName = gdk_device_get_name(targetEvent.device);
     targetEvent.deviceId = DeviceId(targetEvent.device);
 
     // Copy both coordinates of the event
+#if GDK_MAJOR_VERSION == 3
     gdk_event_get_coords(sourceEvent, &targetEvent.absolute.x, &targetEvent.absolute.y);
+#else
+    gdk_event_get_position(sourceEvent, &targetEvent.absolute.x, &targetEvent.absolute.y);
+#endif
     targetEvent.relative = targetEvent.absolute + relativeOffset;
 
     // Copy the event button if there is any
     if (targetEvent.type == BUTTON_PRESS_EVENT || targetEvent.type == BUTTON_RELEASE_EVENT) {
+#if GDK_MAJOR_VERSION == 3
         gdk_event_get_button(sourceEvent, &targetEvent.button);
+#else
+        if (sourceEventType == GDK_BUTTON_PRESS || sourceEventType == GDK_BUTTON_RELEASE) {
+            targetEvent.button = gdk_button_event_get_button(sourceEvent);
+        }
+#endif
     }
     if (sourceEventType == GDK_TOUCH_BEGIN || sourceEventType == GDK_TOUCH_END || sourceEventType == GDK_TOUCH_CANCEL) {
         // As we only handle single finger events we can set the button statically to 1

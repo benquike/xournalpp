@@ -135,13 +135,16 @@ void xoj::input::printGdkEvent(std::ostream& str, GdkEvent* e, guint32 reference
         str << "   Device:      " << d << " : " << gdkInputSources[gdk_device_get_source(d)] << " -- "
             << gdk_device_get_name(d) << "\n";
     }
+#if GDK_MAJOR_VERSION == 3
     if (GdkDevice* d = gdk_event_get_source_device(e); d) {
         str << "   Source dev:  " << d << " : " << gdkInputSources[gdk_device_get_source(d)] << " -- "
             << gdk_device_get_name(d) << "\n";
     }
+#endif
     if (GdkDeviceTool* t = gdk_event_get_device_tool(e); t) {
         str << "   DeviceTool:  " << t << "\n";
     }
+#if GDK_MAJOR_VERSION == 3
     if (guint btn; gdk_event_get_button(e, &btn)) {
         str << "   Button:      " << btn << "\n";
     }
@@ -151,22 +154,37 @@ void xoj::input::printGdkEvent(std::ostream& str, GdkEvent* e, guint32 reference
     if (guint clickcount; gdk_event_get_click_count(e, &clickcount)) {
         str << "   Click count: " << clickcount << "\n";
     }
+#endif
     if (auto* seq = gdk_event_get_event_sequence(e); seq) {
         str << "   Sequence:    " << seq << "\n";
     }
+#if GDK_MAJOR_VERSION == 3
     if (GdkModifierType state; gdk_event_get_state(e, &state)) {
         str << "   State:       " << std::bitset<8 * sizeof(decltype(state))>(state) << std::endl;
     }
     if (double x, y; gdk_event_get_coords(e, &x, &y)) {
         str << "   Coords:      " << x << "   " << y << "\n";
     }
+#else
+    {
+        GdkModifierType state = gdk_event_get_modifier_state(e);
+        str << "   State:       " << std::bitset<8 * sizeof(decltype(state))>(state) << std::endl;
+    }
+    if (double x, y; gdk_event_get_position(e, &x, &y)) {
+        str << "   Coords:      " << x << "   " << y << "\n";
+    }
+#endif
     if (double p; gdk_event_get_axis(e, GDK_AXIS_PRESSURE, &p)) {
         str << "   Pressure:    " << p << "\n";
     }
+#if GDK_MAJOR_VERSION == 3
     if (GdkScrollDirection dir; gdk_event_get_scroll_direction(e, &dir)) {
         str << "   ScrollDir:   " << gdkScrollDirection[dir] << "\n";
     }
     if (double dx, dy; gdk_event_get_scroll_deltas(e, &dx, &dy)) {
         str << "   ScrollDelta: " << dx << "   " << dy << "\n";
     }
+#else
+    (void)gdkScrollDirection;
+#endif
 }

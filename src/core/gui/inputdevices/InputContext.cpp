@@ -79,22 +79,28 @@ static gboolean keyboardCallback(GtkEventControllerKey* self, guint keyval, guin
 }
 
 InputContext::~InputContext() {
+#if GTK_MAJOR_VERSION == 3
     // Destructor is called in xournal_widget_dispose, so it can still accept events
     g_signal_handler_disconnect(this->widget, signal_id);
+#else
+    (void)signal_id;
+#endif
 }
 
 void InputContext::connect(GtkWidget* pWidget, bool connectKeyboardHandler,
                            std::optional<std::function<void(GdkEvent*)>> logfunction) {
     xoj_assert(!this->widget && pWidget);
     this->widget = pWidget;
+#if GTK_MAJOR_VERSION == 3
     gtk_widget_set_support_multidevice(widget, true);
+#endif
 
     if (connectKeyboardHandler) {
 #if GTK_MAJOR_VERSION == 3
         auto* keyCtrl = gtk_event_controller_key_new(widget);
 #else
         auto* keyCtrl = gtk_event_controller_key_new();
-        gtk_widget_add_controller(keyCtrl);
+        gtk_widget_add_controller(widget, keyCtrl);
 #endif
 
         g_signal_connect(keyCtrl, "key-pressed", G_CALLBACK(keyboardCallback<&KeyboardInputHandler::keyPressed>),
@@ -103,6 +109,7 @@ void InputContext::connect(GtkWidget* pWidget, bool connectKeyboardHandler,
                          keyboardHandler.get());
     }
 
+#if GTK_MAJOR_VERSION == 3
     int mask =
             // Allow scrolling
             GDK_SCROLL_MASK | GDK_SMOOTH_SCROLL_MASK |
@@ -133,12 +140,40 @@ void InputContext::connect(GtkWidget* pWidget, bool connectKeyboardHandler,
                 }),
                 new D{this, logfunction.value()}, xoj::util::closure_notify_cb<D>, GConnectFlags(0));
     }
+#else
+    GtkEventController* legacyCtrl = gtk_event_controller_legacy_new();
+    gtk_widget_add_controller(pWidget, legacyCtrl);
+    if (!logfunction) {
+        g_signal_connect(legacyCtrl, "event",
+                         G_CALLBACK(+[](GtkEventControllerLegacy*, GdkEvent* event, gpointer self) -> gboolean {
+                             return static_cast<InputContext*>(self)->handle(event);
+                         }),
+                         this);
+    } else {
+        struct D {
+            InputContext* self;
+            std::function<void(GdkEvent*)> logfunction;
+        };
+        g_signal_connect_data(
+                legacyCtrl, "event",
+                G_CALLBACK(+[](GtkEventControllerLegacy*, GdkEvent* event, gpointer d) -> gboolean {
+                    auto* data = static_cast<D*>(d);
+                    data->logfunction(event);
+                    return data->self->handle(event);
+                }),
+                new D{this, logfunction.value()}, xoj::util::closure_notify_cb<D>, GConnectFlags(0));
+    }
+#endif
 }
 
 auto InputContext::handle(GdkEvent* sourceEvent) -> bool {
     printDebug(sourceEvent);
 
+#if GDK_MAJOR_VERSION == 3
     GdkDevice* sourceDevice = gdk_event_get_source_device(sourceEvent);
+#else
+    GdkDevice* sourceDevice = gdk_event_get_device(sourceEvent);
+#endif
     if (sourceDevice == NULL) {
         return false;
     }
@@ -157,9 +192,30 @@ auto InputContext::handle(GdkEvent* sourceEvent) -> bool {
                             gtk_adjustment_get_value(GTK_XOURNAL(this->view->getWidget())->vadjustment)} :
                     xoj::util::Point<double>{0., 0.});
 
+#if GTK_MAJOR_VERSION >= 4
+    if (this->widget) {
+        if (GtkNative* native = gtk_widget_get_native(this->widget)) {
+            double nx = 0.0, ny = 0.0;
+            gtk_native_get_surface_transform(native, &nx, &ny);
+            graphene_point_t pt = {static_cast<float>(event.absolute.x - nx),
+                                   static_cast<float>(event.absolute.y - ny)};
+            graphene_point_t wpt{};
+            if (gtk_widget_compute_point(GTK_WIDGET(native), this->widget, &pt, &wpt)) {
+                xoj::util::Point<double> delta{wpt.x - event.absolute.x, wpt.y - event.absolute.y};
+                event.absolute += delta;
+                event.relative += delta;
+            }
+        }
+    }
+#endif
+
     // Add the device to the list of known devices if it is currently unknown
+#if GDK_MAJOR_VERSION == 3
     if (gdk_device_get_device_type(sourceDevice) != GDK_DEVICE_TYPE_MASTER &&
         this->knownDevices.find(std::string(event.deviceName)) == this->knownDevices.end()) {
+#else
+    if (this->knownDevices.find(std::string(event.deviceName)) == this->knownDevices.end()) {
+#endif
 
         this->knownDevices.insert(std::string(event.deviceName));
         this->getSettings()->transactionStart();
