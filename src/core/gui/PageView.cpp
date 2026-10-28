@@ -1067,7 +1067,9 @@ bool XojPageView::displayLinkPopover(std::shared_ptr<XojPdfPage> page, double pa
                                   (GConnectFlags)0);
         }
 
+#if GTK_MAJOR_VERSION == 3
         gtk_widget_show_all(popover);
+#endif
         gtk_popover_popup(GTK_POPOVER(popover));
         return true;
     }
@@ -1078,7 +1080,12 @@ bool XojPageView::displayLinkPopover(std::shared_ptr<XojPdfPage> page, double pa
 GtkWidget* XojPageView::makePopover(const XojPdfRectangle& rect, GtkWidget* child) {
     double zoom = xournal->getZoom();
 
+#if GTK_MAJOR_VERSION == 3
     GtkWidget* popover = gtk_popover_new(this->getXournal()->getWidget());
+#else
+    GtkWidget* popover = gtk_popover_new();
+    gtk_widget_set_parent(popover, this->getXournal()->getWidget());
+#endif
     gtk_popover_set_child(GTK_POPOVER(popover), child);
 
     auto p = getPixelPosition();
@@ -1090,7 +1097,9 @@ GtkWidget* XojPageView::makePopover(const XojPdfRectangle& rect, GtkWidget* chil
 
     GdkRectangle canvasRect{x, y, w, h};
     gtk_popover_set_pointing_to(GTK_POPOVER(popover), &canvasRect);
+#if GTK_MAJOR_VERSION == 3
     gtk_popover_set_constrain_to(GTK_POPOVER(popover), GTK_POPOVER_CONSTRAINT_WINDOW);
+#endif
 
     return popover;
 }

@@ -82,7 +82,7 @@ XournalView::XournalView(GtkScrolledWindow* parent, Control* control, ScrollHand
 
     gtk_scrolled_window_set_child(parent, this->widget.get());
 
-
+#if GTK_MAJOR_VERSION == 3
     g_signal_connect(getWidget(), "realize", G_CALLBACK(+[](GtkWidget* widget, gpointer) {
                          // Disable event compression
                          if (gtk_widget_get_realized(widget)) {
@@ -92,6 +92,7 @@ XournalView::XournalView(GtkScrolledWindow* parent, Control* control, ScrollHand
                          }
                      }),
                      nullptr);
+#endif
 
     this->repaintHandler = std::make_unique<RepaintHandler>(this);
 
@@ -166,7 +167,11 @@ auto XournalView::onKeyPressEvent(const KeyEvent& event) -> bool {
         }
 
         int d = REGULAR_MOVE_AMOUNT;
+#if GDK_MAJOR_VERSION == 3
         if (state == GDK_MOD1_MASK) {
+#else
+        if (state == GDK_ALT_MASK) {
+#endif
             d = SMALL_MOVE_AMOUNT;
         } else if (state == GDK_SHIFT_MASK) {
             d = LARGE_MOVE_AMOUNT;

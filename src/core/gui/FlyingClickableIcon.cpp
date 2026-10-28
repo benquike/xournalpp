@@ -99,8 +99,16 @@ auto FlyingClickableIcon::getOverlayPosition(GtkOverlay* overlay, GtkWidget* wid
     // Then translate into Overlay coordinates
     GtkWidget* scrolledWindow =
             gtk_widget_get_ancestor(self->mainWindow->getXournal()->getWidget(), GTK_TYPE_SCROLLED_WINDOW);
+#if GTK_MAJOR_VERSION == 3
     gtk_widget_translate_coordinates(scrolledWindow, GTK_WIDGET(overlay), allocation->x, allocation->y, &allocation->x,
                                      &allocation->y);
+#else
+    double dx = 0;
+    double dy = 0;
+    gtk_widget_translate_coordinates(scrolledWindow, GTK_WIDGET(overlay), allocation->x, allocation->y, &dx, &dy);
+    allocation->x = static_cast<int>(dx);
+    allocation->y = static_cast<int>(dy);
+#endif
 
     return true;
 }
