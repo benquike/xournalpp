@@ -138,7 +138,11 @@ private:
     void repaintCursorAfterChange();
     void resetImContext();
 
+#if GTK_MAJOR_VERSION == 3
     static void bufferPasteDoneCallback(GtkTextBuffer* buffer, GtkClipboard* clipboard, TextEditor* te);
+#else
+    static void bufferPasteDoneCallback(GtkTextBuffer* buffer, GdkClipboard* clipboard, TextEditor* te);
+#endif
 
     static void iMCommitCallback(GtkIMContext* context, const gchar* str, TextEditor* te);
     static void iMPreeditChangedCallback(GtkIMContext* context, TextEditor* te);

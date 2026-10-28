@@ -136,7 +136,11 @@ TextEditor::TextEditor(Control* control, const PageRef& page, GtkWidget* xournal
         buffer(gtk_text_buffer_new(nullptr), xoj::util::adopt),
         viewPool(std::make_shared<xoj::util::DispatchPool<xoj::view::TextEditionView>>()) {
     // Informs the windowing system of the selection -- i.e. for accessibility purposes
+#if GTK_MAJOR_VERSION == 3
     gtk_text_buffer_add_selection_clipboard(buffer.get(), gtk_clipboard_get(GDK_SELECTION_PRIMARY));
+#else
+    gtk_text_buffer_add_selection_clipboard(buffer.get(), gtk_widget_get_primary_clipboard(this->xournalWidget));
+#endif
 
     this->initializeEditionAt(x, y);
     g_signal_connect(this->buffer.get(), "paste-done", G_CALLBACK(bufferPasteDoneCallback), this);
@@ -1014,7 +1018,11 @@ void TextEditor::pasteFromClipboard() {
     gtk_text_buffer_paste_clipboard(this->buffer.get(), clipboard, nullptr, true);
 }
 
+#if GTK_MAJOR_VERSION == 3
 void TextEditor::bufferPasteDoneCallback(GtkTextBuffer* buffer, GtkClipboard* clipboard, TextEditor* te) {
+#else
+void TextEditor::bufferPasteDoneCallback(GtkTextBuffer* buffer, GdkClipboard* clipboard, TextEditor* te) {
+#endif
     te->contentsChanged(true);
     te->repaintEditor();
 
