@@ -11,35 +11,54 @@
 #include "config.h"
 
 #ifdef GDK_WINDOWING_X11
+#if GTK_MAJOR_VERSION == 3
 #include <gdk/gdkx.h>
+#else
+#include <gdk/x11/gdkx.h>
+#endif
 static bool isX11() { return GDK_IS_X11_DISPLAY(gdk_display_get_default()); }
 #else
 static bool isX11() { return false; }
 #endif
 
 #ifdef GDK_WINDOWING_WAYLAND
+#if GTK_MAJOR_VERSION == 3
 #include <gdk/gdkwayland.h>
+#else
+#include <gdk/wayland/gdkwayland.h>
+#endif
 static bool isWayland() { return GDK_IS_WAYLAND_DISPLAY(gdk_display_get_default()); }
 #else
 static bool isWayland() { return false; }
 #endif
 
-#ifdef GDK_WINDOWING_QUARTZ
+#if defined(GDK_WINDOWING_QUARTZ)
 #include <gdk/gdkquartz.h>
 static bool isQuartz() { return GDK_IS_QUARTZ_DISPLAY(gdk_display_get_default()); }
+#elif defined(GDK_WINDOWING_MACOS)
+#include <gdk/macos/gdkmacos.h>
+static bool isQuartz() { return GDK_IS_MACOS_DISPLAY(gdk_display_get_default()); }
 #else
 static bool isQuartz() { return false; }
 #endif
 
 #ifdef GDK_WINDOWING_BROADWAY
+#if GTK_MAJOR_VERSION == 3
 #include <gdk/gdkbroadway.h>
+#else
+#include <gdk/broadway/gdkbroadway.h>
+#endif
 static bool isBroadway() { return GDK_IS_BROADWAY_DISPLAY(gdk_display_get_default()); }
 #else
 static bool isBroadway() { return false; }
 #endif
 
 #ifdef GDK_WINDOWING_WIN32
+#if GTK_MAJOR_VERSION == 3
 #include <gdk/gdkwin32.h>
+#else
+#include <gdk/win32/gdkwin32.h>
+#endif
 static bool isWin32() { return GDK_IS_WIN32_DISPLAY(gdk_display_get_default()); }
 #else
 static bool isWin32() { return false; }

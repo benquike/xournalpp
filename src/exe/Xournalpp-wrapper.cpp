@@ -71,7 +71,7 @@ static std::string makeCrashReportURL() {
 #endif
 
     str << "&version=" << escape(xoj::util::getXournalppVersion()).get();
-    str << "&gtk=" << gtk_major_version << "." << gtk_minor_version << "." << gtk_micro_version;
+    str << "&gtk=" << gtk_get_major_version() << "." << gtk_get_minor_version() << "." << gtk_get_micro_version();
 
     return str.str();
 }
