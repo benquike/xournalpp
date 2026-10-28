@@ -137,9 +137,15 @@ endif()
 # other externals
 ##############################
 
+option(USE_GTK4 "Build with GTK4 instead of GTK3" OFF)
+
 set(pkg-module-spec "")
 list(APPEND pkg-module-spec "glib-2.0 >= 2.32.0")
-list(APPEND pkg-module-spec "gtk+-3.0 >= 3.18.9")
+if (USE_GTK4)
+  list(APPEND pkg-module-spec "gtk4 >= 4.0.0")
+else ()
+  list(APPEND pkg-module-spec "gtk+-3.0 >= 3.18.9")
+endif ()
 list(APPEND pkg-module-spec "poppler-glib >= 0.41.0")
 if (APPLE)
   list(APPEND pkg-module-spec "poppler-cpp >= 0.41.0")
@@ -198,8 +204,18 @@ endif ()
 
 option(ENABLE_GTK_SOURCEVIEW "Enable syntax highlighting in TeX editor" ON)
 if (ENABLE_GTK_SOURCEVIEW)
-    pkg_check_modules(GtkSourceView REQUIRED IMPORTED_TARGET "gtksourceview-4 >= 4.0.0")
-    message(STATUS "Enable GtkSourceView TeX syntax highlighting")
+    if (USE_GTK4)
+        pkg_check_modules(GtkSourceView IMPORTED_TARGET "gtksourceview-5 >= 5.0.0")
+        if (NOT GtkSourceView_FOUND)
+            set(ENABLE_GTK_SOURCEVIEW OFF)
+            message(STATUS "gtksourceview-5 not found; disabling GtkSourceView TeX syntax highlighting under GTK4")
+        else ()
+            message(STATUS "Enable GtkSourceView 5 TeX syntax highlighting")
+        endif ()
+    else ()
+        pkg_check_modules(GtkSourceView REQUIRED IMPORTED_TARGET "gtksourceview-4 >= 4.0.0")
+        message(STATUS "Enable GtkSourceView TeX syntax highlighting")
+    endif ()
 else ()
     message(STATUS "Disable GtkSourceView TeX syntax highlighting")
 endif ()
@@ -276,10 +292,17 @@ target_link_libraries(external_modules INTERFACE
         Threads::Threads
         )
 
-target_compile_definitions(external_modules INTERFACE
-        GLIB_VERSION_MIN_REQUIRED=GLIB_VERSION_2_40
-        GDK_VERSION_MIN_REQUIRED=GDK_VERSION_3_18
-        )
+if (USE_GTK4)
+    target_compile_definitions(external_modules INTERFACE
+            GLIB_VERSION_MIN_REQUIRED=GLIB_VERSION_2_40
+            GDK_VERSION_MIN_REQUIRED=GDK_VERSION_4_0
+            )
+else ()
+    target_compile_definitions(external_modules INTERFACE
+            GLIB_VERSION_MIN_REQUIRED=GLIB_VERSION_2_40
+            GDK_VERSION_MIN_REQUIRED=GDK_VERSION_3_18
+            )
+endif ()
 target_link_options(external_modules INTERFACE
         $<$<AND:$<NOT:$<PLATFORM_ID:Windows>>,$<OR:$<CXX_COMPILER_ID:Clang>,$<CXX_COMPILER_ID:GNU>>>:-rdynamic>
         )
