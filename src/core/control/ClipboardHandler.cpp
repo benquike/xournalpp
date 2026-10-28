@@ -6,7 +6,9 @@
 
 #include <cairo-svg.h>      // for cairo_svg_surface_c...
 #include <cairo.h>          // for cairo_create, cairo...
+#if GTK_MAJOR_VERSION == 3
 #include <gdk/gdkpixbuf.h>  // for gdk_pixbuf_get_from_surface
+#endif
 #include <glib-object.h>    // for g_object_unref, g_s...
 
 #include "control/tools/EditSelection.h"          // for EditSelection
@@ -31,19 +33,38 @@ ClipboardHandler::ClipboardHandler(ClipboardListener* listener, GtkWidget* widge
     this->listener = listener;
     this->clipboard = gtk_widget_get_clipboard(widget);
 
+#if GTK_MAJOR_VERSION == 3
     this->handlerId = g_signal_connect(this->clipboard, "owner-change", G_CALLBACK(&ownerChangedCallback), this);
 
     this->listener->clipboardCutCopyEnabled(false);
 
     gtk_clipboard_request_contents(clipboard, gdk_atom_intern_static_string("TARGETS"),
                                    reinterpret_cast<GtkClipboardReceivedFunc>(receivedClipboardContents), this);
+#else
+    auto updateFormats = [](GdkClipboard* clip, gpointer data) {
+        auto* self = static_cast<ClipboardHandler*>(data);
+        GdkContentFormats* formats = gdk_clipboard_get_formats(clip);
+        self->containsText = formats && gdk_content_formats_contain_gtype(formats, G_TYPE_STRING);
+        self->containsXournal = formats && gdk_content_formats_contain_mime_type(formats, "application/xournal");
+        self->containsImage =
+                formats && (gdk_content_formats_contain_gtype(formats, GDK_TYPE_TEXTURE) ||
+                            gdk_content_formats_contain_gtype(formats, GDK_TYPE_PIXBUF));
+        self->listener->clipboardPasteEnabled(self->containsText || self->containsXournal || self->containsImage);
+    };
+    this->handlerId = g_signal_connect(this->clipboard, "changed", G_CALLBACK(+updateFormats), this);
+    this->listener->clipboardCutCopyEnabled(false);
+    updateFormats(this->clipboard, this);
+#endif
 }
 
 ClipboardHandler::~ClipboardHandler() { g_signal_handler_disconnect(this->clipboard, this->handlerId); }
 
+#if GTK_MAJOR_VERSION == 3
 static GdkAtom atomXournal = gdk_atom_intern_static_string("application/xournal");
+#endif
 
 auto ClipboardHandler::paste() -> bool {
+#if GTK_MAJOR_VERSION == 3
     /* The content flags below may be outdated: the owner-change signal is not emitted at all on MacOS and under X11
      * with no XFIXES extension, and is unreliable on Windows as well. So request the target list again and dispatch
      * the paste from receivedClipboardContents, once the fresh flags are available.
@@ -53,6 +74,66 @@ auto ClipboardHandler::paste() -> bool {
     gtk_clipboard_request_contents(clipboard, gdk_atom_intern_static_string("TARGETS"),
                                    reinterpret_cast<GtkClipboardReceivedFunc>(receivedClipboardContents), this);
     return true;
+#else
+    if (this->containsXournal) {
+        const char* mimeTypes[] = {"application/xournal", nullptr};
+        gdk_clipboard_read_async(
+                this->clipboard, mimeTypes, G_PRIORITY_DEFAULT, nullptr,
+                +[](GObject* src, GAsyncResult* res, gpointer data) {
+                    auto* self = static_cast<ClipboardHandler*>(data);
+                    GInputStream* stream =
+                            gdk_clipboard_read_finish(GDK_CLIPBOARD(src), res, nullptr, nullptr);
+                    if (!stream) {
+                        return;
+                    }
+                    GBytes* bytes = g_input_stream_read_bytes(stream, 64 * 1024 * 1024, nullptr, nullptr);
+                    g_object_unref(stream);
+                    if (!bytes) {
+                        return;
+                    }
+                    gsize len = 0;
+                    const auto* raw = static_cast<const char*>(g_bytes_get_data(bytes, &len));
+                    ObjectInputStream in;
+                    if (raw && in.read(raw, len)) {
+                        self->listener->clipboardPasteXournal(in);
+                    }
+                    g_bytes_unref(bytes);
+                },
+                this);
+    } else if (this->containsText) {
+        gdk_clipboard_read_text_async(
+                this->clipboard, nullptr,
+                +[](GObject* src, GAsyncResult* res, gpointer data) {
+                    auto* self = static_cast<ClipboardHandler*>(data);
+                    char* text = gdk_clipboard_read_text_finish(GDK_CLIPBOARD(src), res, nullptr);
+                    if (text) {
+                        self->listener->clipboardPasteText(text);
+                        g_free(text);
+                    }
+                },
+                this);
+    } else if (this->containsImage) {
+        gdk_clipboard_read_texture_async(
+                this->clipboard, nullptr,
+                +[](GObject* src, GAsyncResult* res, gpointer data) {
+                    auto* self = static_cast<ClipboardHandler*>(data);
+                    GdkTexture* texture = gdk_clipboard_read_texture_finish(GDK_CLIPBOARD(src), res, nullptr);
+                    if (texture) {
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wdeprecated-declarations"
+                        GdkPixbuf* pixbuf = gdk_pixbuf_get_from_texture(texture);
+#pragma GCC diagnostic pop
+                        g_object_unref(texture);
+                        if (pixbuf) {
+                            self->listener->clipboardPasteImage(pixbuf);
+                            g_object_unref(pixbuf);
+                        }
+                    }
+                },
+                this);
+    }
+    return true;
+#endif
 }
 
 auto ClipboardHandler::cut() -> bool {
@@ -68,6 +149,7 @@ auto ElementCompareFunc(const Element* a, const Element* b) -> bool {
     return pa.y < pb.y || (pa.y == pb.y && pa.x < pb.x);
 }
 
+#if GTK_MAJOR_VERSION == 3
 static GdkAtom atomSvg1 = gdk_atom_intern_static_string("image/svg");
 static GdkAtom atomSvg2 = gdk_atom_intern_static_string("image/svg+xml");
 
@@ -114,6 +196,7 @@ private:
     string svg;
     GString* str;
 };
+#endif
 
 static auto svgWriteFunction(GString* string, const unsigned char* data, unsigned int length) -> cairo_status_t {
     g_string_append_len(string, reinterpret_cast<const gchar*>(data), length);
@@ -174,7 +257,9 @@ auto ClipboardHandler::copy() -> bool {
 
     cairo_destroy(crPng);
 
+#if GTK_MAJOR_VERSION == 3
     GdkPixbuf* image = gdk_pixbuf_get_from_surface(surfacePng, 0, 0, width, height);
+#endif
 
     cairo_surface_destroy(surfacePng);
 
@@ -199,6 +284,7 @@ auto ClipboardHandler::copy() -> bool {
     // copy to clipboard
     /////////////////////////////////////////////////////////////////
 
+#if GTK_MAJOR_VERSION == 3
     GtkTargetList* list = gtk_target_list_new(nullptr, 0);
     GtkTargetEntry* targets = nullptr;
     int n_targets = 0;
@@ -226,6 +312,27 @@ auto ClipboardHandler::copy() -> bool {
     gtk_target_list_unref(list);
 
     g_string_free(svgString, true);
+#else
+    GString* xojData = out.stealData();
+    GBytes* xojBytes = g_bytes_new_take(xojData->str, xojData->len);
+    g_string_free(xojData, false);
+
+    GBytes* svgBytes = g_bytes_new_take(svgString->str, svgString->len);
+    g_string_free(svgString, false);
+
+    std::vector<GdkContentProvider*> providers;
+    providers.push_back(gdk_content_provider_new_for_bytes("application/xournal", xojBytes));
+    providers.push_back(gdk_content_provider_new_for_bytes("image/svg+xml", svgBytes));
+    if (!text.empty()) {
+        providers.push_back(gdk_content_provider_new_typed(G_TYPE_STRING, text.c_str()));
+    }
+    g_bytes_unref(xojBytes);
+    g_bytes_unref(svgBytes);
+
+    GdkContentProvider* unionProvider = gdk_content_provider_new_union(providers.data(), providers.size());
+    gdk_clipboard_set_content(this->clipboard, unionProvider);
+    g_object_unref(unionProvider);
+#endif
 
     return true;
 }
@@ -244,6 +351,7 @@ void ClipboardHandler::setCopyCutEnabled(bool enabled) {
     }
 }
 
+#if GTK_MAJOR_VERSION == 3
 void ClipboardHandler::ownerChangedCallback(GtkClipboard* clip, GdkEvent* event, ClipboardHandler* handler) {
     if (gdk_event_get_event_type(event) == GDK_OWNER_CHANGE) {
         handler->clipboardUpdated(event->owner_change.selection);
@@ -325,3 +433,4 @@ void ClipboardHandler::dispatchPaste() {
                                     reinterpret_cast<GtkClipboardImageReceivedFunc>(pasteClipboardImage), this);
     }
 }
+#endif
