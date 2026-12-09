@@ -1275,6 +1275,12 @@ void Control::toolChanged() {
             win->getXournal()->endLinkAllPages();
         }
     }
+    // Invariant: Changing tools away from TOOL_PDF_COMMENT dismisses all open comment popovers.
+    // Why: Prevents dangling popovers from editing orphaned comment objects after tool switch.
+    // Example: Switching from TOOL_PDF_COMMENT to TOOL_PEN finalizes and closes active notes.
+    if (type != TOOL_PDF_COMMENT && win) {
+        win->getXournal()->endCommentAllPages();
+    }
     if (toolHandler->getDrawingType() != DRAWING_TYPE_SPLINE) {
         if (win) {
             win->getXournal()->endSplineAllPages();

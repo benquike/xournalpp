@@ -571,6 +571,12 @@
      <attribute name="accel">&lt;Ctrl&gt;&lt;Shift&gt;x</attribute>
     </item>
     <item>
+     <attribute name="label" translatable="yes">_Comment</attribute>
+     <attribute name="action">win.select-tool</attribute>
+     <attribute name="target" type="t">27</attribute> <!-- TOOL_PDF_COMMENT -->
+     <attribute name="accel">&lt;Ctrl&gt;&lt;Shift&gt;m</attribute>
+    </item>
+    <item>
      <attribute name="label" translatable="yes">_Image</attribute>
      <attribute name="action">win.select-tool</attribute>
      <attribute name="target" type="t">5</attribute> <!-- TOOL_IMAGE -->

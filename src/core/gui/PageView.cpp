@@ -46,6 +46,7 @@
 #include "control/tools/StrokeHandler.h"            // for StrokeHandler
 #include "control/tools/TextEditor.h"               // for TextEditor, TextE...
 #include "control/tools/VerticalToolHandler.h"      // for VerticalToolHandler
+#include "gui/CommentPopover.h"                     // for CommentPopover
 #include "gui/FloatingToolbox.h"                    // for FloatingToolbox
 #include "gui/MainWindow.h"                         // for MainWindow
 #include "gui/PdfFloatingToolbox.h"                 // for PdfFloatingToolbox
@@ -57,6 +58,7 @@
 #include "model/Layer.h"                            // for Layer, Layer::Index
 #include "model/LinkDestination.h"                  // for LinkDestination
 #include "model/PageRef.h"                          // for PageRef
+#include "model/PdfComment.h"                       // for PdfComment
 #include "model/Stroke.h"                           // for Stroke
 #include "model/TexImage.h"                         // for TexImage
 #include "model/Text.h"                             // for Text
@@ -97,6 +99,115 @@ class OverlayBase;
 
 using std::string;
 using xoj::util::Rectangle;
+
+namespace {
+
+// Invariant: Finds an existing PdfComment element whose bounding box contains the page coordinates (x, y)
+// Why: Enables selecting/opening existing sticky notes instead of creating duplicates when clicking on them
+// Example: Clicking on a 24x24 sticky note at (100, 200) returns that PdfComment pointer
+static auto findCommentInLayer(Layer* l, double x, double y) -> PdfComment* {
+    if (!l) {
+        return nullptr;
+    }
+    const auto& elems = l->getElements();
+    auto it = std::find_if(elems.begin(), elems.end(), [&](const std::unique_ptr<Element>& elem) {
+        return elem->getType() == ELEMENT_COMMENT && elem->hasBoundingBoxContaining(x, y);
+    });
+    return (it != elems.end()) ? dynamic_cast<PdfComment*>(it->get()) : nullptr;
+}
+
+PdfComment* findCommentAtPosition(const PageRef& page, double pageX, double pageY) {
+    if (!page) {
+        return nullptr;
+    }
+    const auto& layers = page->getLayers();
+    auto it = std::find_if(layers.begin(), layers.end(), [&](Layer* l) {
+        return findCommentInLayer(l, pageX, pageY) != nullptr;
+    });
+    return (it != layers.end()) ? findCommentInLayer(*it, pageX, pageY) : nullptr;
+}
+
+static std::string getDefaultCommentAuthor() {
+    const gchar* realName = g_get_real_name();
+    const gchar* userName = g_get_user_name();
+    if (realName && std::string_view(realName) != "Unknown" && *realName != '\0') {
+        return realName;
+    }
+    if (userName && *userName != '\0') {
+        return userName;
+    }
+    return _("Author");
+}
+
+static std::string getCurrentFormattedDate() {
+    g_autoptr(GDateTime) now = g_date_time_new_now_local();
+    if (!now) {
+        return "";
+    }
+    gchar* formatted = g_date_time_format(now, "%Y-%m-%d %H:%M");
+    if (!formatted) {
+        return "";
+    }
+    std::string result(formatted);
+    g_free(formatted);
+    return result;
+}
+
+// Invariant: Opens existing comment or creates and inserts a new PdfComment at (pageX, pageY)
+// Why: Implements the sticky note creation and editing workflow on mouse click
+// Example: Clicking with comment tool at (150, 300) inserts note and opens editor popover
+void applyCommentClick(XojPageView* pageView, PageRef page, Control* control, double pageX, double pageY) {
+    if (!pageView || !page || !control) {
+        return;
+    }
+
+    if (PdfComment* hit = findCommentAtPosition(page, pageX, pageY)) {
+        pageView->showCommentPopover(hit);
+        return;
+    }
+
+    auto comment = std::make_unique<PdfComment>();
+    comment->setColor(control->getToolHandler()->getColor());
+    comment->setAuthor(getDefaultCommentAuthor());
+    comment->setDate(getCurrentFormattedDate());
+
+    // Position top-left of note centered near the mouse release
+    comment->setTransformation(xoj::util::Matrix::TRANSLATION(pageX - 12.0, pageY - 12.0));
+
+    Layer* layer = page->getSelectedLayer();
+    if (!layer) {
+        return;
+    }
+
+    PdfComment* commentPtr = comment.get();
+    Document* doc = control->getDocument();
+    doc->lock();
+    layer->addElement(std::move(comment));
+    doc->unlock();
+
+    page->fireElementChanged(commentPtr);
+    control->getUndoRedoHandler()->addUndoAction(std::make_unique<InsertUndoAction>(page, layer, commentPtr));
+    pageView->showCommentPopover(commentPtr);
+}
+
+// Invariant: Opens comment popover for any selected ELEMENT_COMMENT element
+// Why: Allows double-clicking on an already selected sticky note to edit its content
+// Example: User double-clicks selected comment -> popover opens
+void applyCommentDoubleClick(XojPageView* pageView, EditSelection* selection) {
+    if (!pageView || !selection) {
+        return;
+    }
+    const auto& elems = selection->getElementsView();
+    auto it = std::find_if(elems.begin(), elems.end(), [](const Element* elem) {
+        return elem && elem->getType() == ELEMENT_COMMENT;
+    });
+    const auto* comment = (it != elems.end()) ? dynamic_cast<const PdfComment*>(*it) : nullptr;
+    if (comment) {
+        pageView->showCommentPopover(const_cast<PdfComment*>(comment));
+    }
+}
+
+}  // namespace
 
 XojPageView::XojPageView(XournalView* xournal, const PageRef& page):
         page(page),
@@ -171,6 +282,28 @@ auto XojPageView::searchTextOnPage(const std::string& text, size_t index, size_t
 void XojPageView::endText() { this->textEditor.reset(); }
 
 void XojPageView::endLink() { this->linkHandler.reset(); }
+
+// Invariant: Dismisses any open comment popovers for this page view
+// Why: Prevents dangling popovers when the active tool, page, or document selection changes
+// Example: Switching from comment tool to pen closes active comment popover
+void XojPageView::endComment() {
+    if (this->commentPopover) {
+        this->commentPopover->popdown();
+    }
+}
+
+// Invariant: Opens the interactive comment editing popover for the specified PdfComment
+// Why: Allows reading, modifying, or deleting sticky notes directly from the document view
+// Example: Clicking a sticky note icon or creating a note from selection opens the popover
+void XojPageView::showCommentPopover(PdfComment* comment) {
+    if (!comment) {
+        return;
+    }
+    if (!this->commentPopover) {
+        this->commentPopover = std::make_unique<CommentPopover>(this->xournal, this);
+    }
+    this->commentPopover->showForComment(this->page, comment);
+}
 
 void XojPageView::startText(double x, double y) {
     this->xournal->endTextAllPages(this);
@@ -417,6 +550,8 @@ auto XojPageView::onButtonPressEvent(const PositionInputData& pos) -> bool {
     } else if (h->getToolType() == TOOL_LATEX) {
         /* The latex dialog will be opened only at the onButtonReleaseEvent. */
         this->inLatex = true;
+    } else if (h->getToolType() == TOOL_PDF_COMMENT) {
+        this->inComment = true;
     } else if (h->getToolType() == TOOL_IMAGE) {
         // start selecting the size for the image
         this->imageSizeSelection = std::make_unique<ImageSizeSelection>(x, y);
@@ -492,6 +627,9 @@ auto XojPageView::onButtonDoublePressEvent(const PositionInputData& pos) -> bool
                 currentSequenceDeviceId = pos.deviceId;
             } else if (elemType == ELEMENT_LINK) {
                 this->startEditingOnButtonRelease = true;
+            } else if (elemType == ELEMENT_COMMENT) {
+                this->inCommentDoubleClick = true;
+                currentSequenceDeviceId = pos.deviceId;
             }
         }
     } else if (toolType == TOOL_TEXT) {
@@ -726,6 +864,15 @@ auto XojPageView::onButtonReleaseEvent(const PositionInputData& pos) -> bool {
         toolHandler->selectTool(TOOL_LATEX);
         toolHandler->fireToolChanged();
         LatexController::insertLatex(this->page, this->xournal->getControl(), pos.x / zoom, pos.y / zoom);
+    }
+    if (this->inComment) {
+        this->inComment = false;
+        const double zoom = xournal->getZoom();
+        applyCommentClick(this, this->page, control, pos.x / zoom, pos.y / zoom);
+    }
+    if (this->inCommentDoubleClick) {
+        this->inCommentDoubleClick = false;
+        applyCommentDoubleClick(this, this->xournal->getSelection());
     }
 
     if (this->verticalSpace) {

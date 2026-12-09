@@ -20,6 +20,7 @@
 #include "model/Document.h"         // for Document
 #include "model/Layer.h"            // for Layer
 #include "model/PageRef.h"          // for PageRef
+#include "model/PdfComment.h"       // for PdfComment
 #include "model/Point.h"            // for Point
 #include "model/Stroke.h"           // for Stroke, BUTT, StrokeTool::HIGHLIG...
 #include "model/XojPage.h"          // for XojPage
@@ -29,6 +30,7 @@
 #include "undo/UndoRedoHandler.h"   // for UndoRedoHandler
 #include "util/Assert.h"            // for xoj_assert
 #include "util/gtk4_helper.h"       // for gtk_widget_get_clipboard
+#include "util/i18n.h"              // for _
 
 #include "MainWindow.h"  // for MainWindow
 
@@ -48,6 +50,7 @@ PdfFloatingToolbox::PdfFloatingToolbox(MainWindow* theMainWindow, GtkOverlay* ov
     g_signal_connect(theMainWindow->get("pdfTbUnderline"), "clicked", G_CALLBACK(this->underlineCb), this);
     g_signal_connect(theMainWindow->get("pdfTbStrikethrough"), "clicked", G_CALLBACK(this->strikethroughCb), this);
     g_signal_connect(theMainWindow->get("pdfTbChangeType"), "clicked", G_CALLBACK(this->switchSelectTypeCb), this);
+    g_signal_connect(theMainWindow->get("pdfTbAddComment"), "clicked", G_CALLBACK(this->addCommentCb), this);
 
     this->clearSelection();
     this->hide();
@@ -156,6 +159,96 @@ void PdfFloatingToolbox::show() {
     gtk_widget_set_visible(this->floatingToolbox, false);
     gtk_widget_set_visible(this->floatingToolbox, true);
 #endif
+}
+
+namespace {
+std::string getDefaultCommentAuthor() {
+    const gchar* realName = g_get_real_name();
+    const gchar* userName = g_get_user_name();
+    if (realName && std::string_view(realName) != "Unknown" && *realName != '\0') {
+        return realName;
+    }
+    if (userName && *userName != '\0') {
+        return userName;
+    }
+    return _("Author");
+}
+
+std::string getCurrentFormattedDate() {
+    g_autoptr(GDateTime) now = g_date_time_new_now_local();
+    if (!now) {
+        return "";
+    }
+    gchar* formatted = g_date_time_format(now, "%Y-%m-%d %H:%M");
+    if (!formatted) {
+        return "";
+    }
+    std::string result(formatted);
+    g_free(formatted);
+    return result;
+}
+}  // namespace
+
+// Invariant: Attaches a new PDF comment note adjacent to the selected PDF text and opens its editor popover
+// Why: Enables quick inline commenting on highlighted text directly from the floating selection toolbar
+// Example: User selects text, clicks comment button -> text is highlighted and sticky note opens
+void PdfFloatingToolbox::addCommentCb(GtkButton* button, PdfFloatingToolbox* pft) {
+    if (!pft || !pft->pdfElemSelection) {
+        return;
+    }
+
+    const auto textRects = pft->pdfElemSelection->getSelectedTextRects();
+    if (textRects.empty()) {
+        return;
+    }
+
+    // 1. Highlight selected text
+    pft->createStrokes(PdfMarkerStyle::POS_TEXT_MIDDLE, PdfMarkerStyle::WIDTH_TEXT_HEIGHT, 128);
+
+    // 2. Find placement position for the sticky note: top-right of the selection
+    double maxX = textRects.front().x2;
+    double minY = std::min(textRects.front().y1, textRects.front().y2);
+    for (const auto& r: textRects) {
+        maxX = std::max(maxX, r.x2);
+        minY = std::min({minY, r.y1, r.y2});
+    }
+
+    // 3. Create PdfComment
+    auto comment = std::make_unique<PdfComment>();
+    comment->setColor(pft->color);
+    comment->setAuthor(getDefaultCommentAuthor());
+    comment->setDate(getCurrentFormattedDate());
+
+    // Place slightly to the right of the text
+    comment->setTransformation(xoj::util::Matrix::TRANSLATION(maxX + 4.0, minY));
+
+    auto* control = pft->theMainWindow->getControl();
+    PageRef page = control->getCurrentPage();
+    Layer* layer = page->getSelectedLayer();
+    if (!layer) {
+        return;
+    }
+
+    PdfComment* commentPtr = comment.get();
+    Document* doc = control->getDocument();
+    doc->lock();
+    layer->addElement(std::move(comment));
+    doc->unlock();
+
+    page->fireElementChanged(commentPtr);
+    control->getUndoRedoHandler()->addUndoAction(std::make_unique<InsertUndoAction>(page, layer, commentPtr));
+
+    // Clear selection & hide floating toolbox
+    pft->clearSelection();
+    pft->hide();
+    pft->theMainWindow->getXournal()->clearSelection();
+
+    // Open CommentPopover for immediate note editing
+    XojPageView* pageView =
+            pft->theMainWindow->getXournal()->getViewFor(pft->theMainWindow->getXournal()->getCurrentPage());
+    if (pageView) {
+        pageView->showCommentPopover(commentPtr);
+    }
 }
 
 void PdfFloatingToolbox::copyTextToClipboard() {

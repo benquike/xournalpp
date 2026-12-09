@@ -561,6 +561,27 @@ void XmlParser::parseLinkTag(const XmlParserHelper::AttributeMap& attributeMap) 
 
 void XmlParser::parseLinkText(std::string_view text) { this->builder.setLinkContent(std::string{text}); }
 
+// Invariant: Parses attributes for a comment tag and pushes an unfinalized PdfComment to builder
+// Why: Reads serialized XML comment element attributes into the document builder
+// Example: <comment color="#ffd700" author="Alice" date="2026-10-29">note</comment>
+void XmlParser::parseCommentTag(const XmlParserHelper::AttributeMap& attributeMap) {
+    const auto color = XmlParserHelper::getAttribColorMandatory(attributeMap, Color(0xFF, 0xD7, 0x00));
+    const auto author =
+            XmlParserHelper::getAttribMandatory<std::string_view>(xoj::xml_attrs::AUTHOR_STR, attributeMap, "");
+    const auto date = XmlParserHelper::getAttribMandatory<std::string_view>(xoj::xml_attrs::DATE_STR, attributeMap, "");
+
+    auto matrix = getMatrix(attributeMap);
+    if (!matrix) {
+        const auto x = XmlParserHelper::getAttribMandatory<double>(xoj::xml_attrs::X_COORD_STR, attributeMap);
+        const auto y = XmlParserHelper::getAttribMandatory<double>(xoj::xml_attrs::Y_COORD_STR, attributeMap);
+        matrix = xoj::util::Matrix::TRANSLATION(x, y);
+    }
+
+    this->builder.addComment(color, matrix.value(), std::string{author}, std::string{date});
+}
+
+void XmlParser::parseCommentText(std::string_view text) { this->builder.setCommentContent(std::string{text}); }
+
 void XmlParser::parseAttachmentTag(const XmlParserHelper::AttributeMap& attributeMap) {
     const auto path = XmlParserHelper::getAttribMandatory<fs::path>(xoj::xml_attrs::PATH_STR, attributeMap);
 
@@ -577,6 +598,22 @@ void XmlParser::parseAttachmentTag(const XmlParserHelper::AttributeMap& attribut
             break;
     }
 }
+
+namespace {
+// Invariant: Matches child XML tag names that are valid elements inside a <layer> tag.
+// Why: Dispatches tag recognition for elements serialized within layers without deep nested branching.
+// Example: getLayerChildTag("comment") -> TagType::COMMENT
+TagType getLayerChildTag(XmlParserHelper::c_string_utf8_view name) {
+    if (TAG_NAMES[TagType::TIMESTAMP] == name) return TagType::TIMESTAMP;
+    if (TAG_NAMES[TagType::STROKE] == name) return TagType::STROKE;
+    if (TAG_NAMES[TagType::TEXT] == name) return TagType::TEXT;
+    if (TAG_NAMES[TagType::IMAGE] == name) return TagType::IMAGE;
+    if (TAG_NAMES[TagType::TEXIMAGE] == name) return TagType::TEXIMAGE;
+    if (TAG_NAMES[TagType::LINK] == name) return TagType::LINK;
+    if (TAG_NAMES[TagType::COMMENT] == name) return TagType::COMMENT;
+    return TagType::UNKNOWN;
+}
+}  // namespace
 
 auto XmlParser::getTagType(c_string_utf8_view name) const -> TagType {
     if (this->hierarchy.empty()) {
@@ -615,19 +652,7 @@ auto XmlParser::getTagType(c_string_utf8_view name) const -> TagType {
                     return TagType::LAYER;
                 break;
             case TagType::LAYER:
-                if (TAG_NAMES[TagType::TIMESTAMP] == name)
-                    return TagType::TIMESTAMP;
-                if (TAG_NAMES[TagType::STROKE] == name)
-                    return TagType::STROKE;
-                if (TAG_NAMES[TagType::TEXT] == name)
-                    return TagType::TEXT;
-                if (TAG_NAMES[TagType::IMAGE] == name)
-                    return TagType::IMAGE;
-                if (TAG_NAMES[TagType::TEXIMAGE] == name)
-                    return TagType::TEXIMAGE;
-                if (TAG_NAMES[TagType::LINK] == name)
-                    return TagType::LINK;
-                break;
+                return getLayerChildTag(name);
             case TagType::IMAGE:
             case TagType::TEXIMAGE:
                 if (TAG_NAMES[TagType::ATTACHMENT] == name)

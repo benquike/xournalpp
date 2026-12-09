@@ -481,6 +481,23 @@ void XournalView::endLinkAllPages(XojPageView* except) const {
     }
 }
 
+namespace {
+// Invariant: Dismisses comment popover for a single page view unless it is exempted.
+// Why: Avoids closing the active comment being edited on the current page.
+// Example: dismissPageViewComment(p1, p2) closes p1's popover.
+void dismissPageViewComment(XojPageView* view, XojPageView* except) {
+    if (view && view != except) {
+        view->endComment();
+    }
+}
+}  // namespace
+
+void XournalView::endCommentAllPages(XojPageView* except) const {
+    for (auto& v: this->viewPages) {
+        dismissPageViewComment(v.get(), except);
+    }
+}
+
 void XournalView::endSplineAllPages() const {
     for (auto& v: this->viewPages) {
         v->endSpline();

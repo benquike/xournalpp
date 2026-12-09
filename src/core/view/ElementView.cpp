@@ -1,13 +1,15 @@
 #include <memory>  // for make_unique, unique_ptr
 
-#include "model/Element.h"   // for Element, ELEMENT_IMAGE, ELEMENT_STROKE
-#include "model/Image.h"     // for Image
-#include "model/Link.h"      // for Link
-#include "model/Stroke.h"    // for Stroke
-#include "model/TexImage.h"  // for TexImage
-#include "model/Text.h"      // for Text
-#include "util/Assert.h"     // for xoj_assert
+#include "model/Element.h"     // for Element, ELEMENT_IMAGE, ELEMENT_STROKE
+#include "model/Image.h"       // for Image
+#include "model/Link.h"        // for Link
+#include "model/PdfComment.h"  // for PdfComment
+#include "model/Stroke.h"      // for Stroke
+#include "model/TexImage.h"    // for TexImage
+#include "model/Text.h"        // for Text
+#include "util/Assert.h"       // for xoj_assert
 
+#include "CommentView.h"   // for CommentView
 #include "ImageView.h"     // for ImageView
 #include "LinkView.h"      // for LinkView
 #include "StrokeView.h"    // for StrokeView
@@ -29,6 +31,8 @@ auto ElementView::createFromElement(const Element* e) -> std::unique_ptr<Element
             return std::make_unique<TexImageView>(dynamic_cast<const TexImage*>(e));
         case ELEMENT_LINK:
             return std::make_unique<LinkView>(dynamic_cast<const Link*>(e));
+        case ELEMENT_COMMENT:
+            return std::make_unique<CommentView>(dynamic_cast<const PdfComment*>(e));
         default:
             xoj_assert_message(false, "ElementView::getFromElement: Unknown element type!");
             return nullptr;

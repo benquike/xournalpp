@@ -101,6 +101,12 @@ auto DeleteUndoAction::getText() -> std::string {
             case ELEMENT_LINK:
                 text += _("link");
                 break;
+            // Invariant: ELEMENT_COMMENT is formatted as "comment" for the undo action description.
+            // Why: Provides human-readable menu item text like "Undo Delete comment".
+            // Example: User deletes a sticky note -> undo history displays "Undo Delete comment".
+            case ELEMENT_COMMENT:
+                text += _("comment");
+                break;
         }
     }
 

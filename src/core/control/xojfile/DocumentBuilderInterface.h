@@ -79,6 +79,10 @@ public:
     virtual void setLinkContent(std::string contents) = 0;
     virtual void finalizeLink() = 0;
 
+    virtual void addComment(Color color, xoj::util::Matrix matrix, std::string author, std::string date) = 0;
+    virtual void setCommentContent(std::string contents) = 0;
+    virtual void finalizeComment() = 0;
+
     /**
      * Store an error for retrieval through `getErrorMessages()` and print it
      * to the console as a warning.

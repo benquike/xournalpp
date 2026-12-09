@@ -99,6 +99,12 @@ auto AddUndoAction::getText() -> std::string {
                 case ELEMENT_LINK:
                     text += _("link");
                     break;
+                // Invariant: ELEMENT_COMMENT is formatted as "comment" for the undo action description.
+                // Why: Provides human-readable menu item text like "Undo Add comment".
+                // Example: User adds a sticky note -> undo history displays "Undo Add comment".
+                case ELEMENT_COMMENT:
+                    text += _("comment");
+                    break;
             }
         }
     }

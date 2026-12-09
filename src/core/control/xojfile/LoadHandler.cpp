@@ -32,6 +32,7 @@
 #include "model/Layer.h"                // for Layer
 #include "model/Link.h"                 // for Link
 #include "model/PageType.h"             // for PageType, PageTypeFormat
+#include "model/PdfComment.h"           // for PdfComment
 #include "model/Point.h"                // for Point
 #include "model/Stroke.h"               // for Stroke, StrokeCapStyle
 #include "model/TexImage.h"             // for TexImage
@@ -524,6 +525,27 @@ void LoadHandler::finalizeLink() {
     xoj_assert(this->link);
 
     this->layer->addElement(std::move(this->link));
+}
+
+// Invariant: Instantiates a PdfComment with color, position matrix, author metadata, and creation timestamp
+// Why: Restores user comments during document deserialization for canvas rendering and PDF export
+// Example: <comment color="#ffd700" author="Alice" date="2026-10-29">note</comment>
+void LoadHandler::addComment(Color color, xoj::util::Matrix matrix, std::string author, std::string date) {
+    this->comment = std::make_unique<PdfComment>();
+    this->comment->setColor(color);
+    this->comment->setTransformation(matrix);
+    this->comment->setAuthor(std::move(author));
+    this->comment->setDate(std::move(date));
+}
+
+void LoadHandler::setCommentContent(std::string contents) {
+    xoj_assert(this->comment);
+    this->comment->setText(std::move(contents));
+}
+
+void LoadHandler::finalizeComment() {
+    xoj_assert(this->comment);
+    this->layer->addElement(std::move(this->comment));
 }
 
 

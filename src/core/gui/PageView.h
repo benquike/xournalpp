@@ -43,6 +43,8 @@ class Settings;
 class Text;
 class TextEditor;
 class LinkHandler;
+class CommentPopover;
+class PdfComment;
 class VerticalToolHandler;
 class XournalView;
 class Element;
@@ -107,6 +109,8 @@ public:
     void endText();
 
     void endLink();
+    void showCommentPopover(PdfComment* comment);
+    void endComment();
 
     void endSpline();
 
@@ -271,6 +275,8 @@ private:
     bool startEditingOnButtonRelease = false;
     bool inLatex = false;
     bool inLatexDoubleClick = false;
+    bool inComment = false;
+    bool inCommentDoubleClick = false;
 
     /**
      * Vertical Space
@@ -304,4 +310,9 @@ private:
      * The Link Editor
      */
     std::unique_ptr<LinkHandler> linkHandler;
+
+    /**
+     * The PDF Comment Popover
+     */
+    std::unique_ptr<CommentPopover> commentPopover;
 };

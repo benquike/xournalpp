@@ -78,6 +78,8 @@ private:
     void parseTexImageText(std::string_view text);
     void parseLinkTag(const XmlParserHelper::AttributeMap& attributeMap);
     void parseLinkText(std::string_view text);
+    void parseCommentTag(const XmlParserHelper::AttributeMap& attributeMap);
+    void parseCommentText(std::string_view text);
     void parseAttachmentTag(const XmlParserHelper::AttributeMap& attributeMap);
 
     /**
@@ -129,6 +131,8 @@ private:
                     {&XmlParser::parseLinkTag, &XmlParser::parseLinkText,
                      &DocumentBuilderInterface::finalizeLink},  // TagType::LINK
                     {&XmlParser::parseAttachmentTag, {}, {}},   // TagType::ATTACHMENT
+                    {&XmlParser::parseCommentTag, &XmlParser::parseCommentText,
+                     &DocumentBuilderInterface::finalizeComment},  // TagType::COMMENT
             }}};
 
     // Builder interface to which the parsed data is forwarded

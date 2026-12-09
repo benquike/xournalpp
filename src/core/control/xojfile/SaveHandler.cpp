@@ -27,6 +27,7 @@
 #include "model/LineStyle.h"                   // for LineStyle
 #include "model/Link.h"                        // for Link
 #include "model/PageType.h"                    // for PageType
+#include "model/PdfComment.h"                  // for PdfComment
 #include "model/Point.h"                       // for Point
 #include "model/Stroke.h"                      // for Stroke, StrokeCapStyle
 #include "model/StrokeStyle.h"                 // for StrokeStyle
@@ -292,6 +293,15 @@ void SaveHandler::visitLayer(XmlNode* page, const Layer* l) {
             link->setAttrib(xoj::xml_attrs::MATRIX_STR, makeMatrixVector(*l));
             link->setAttrib(xoj::xml_attrs::COLOR_STR, getColorStr(l->getColor()).c_str());
             link->setAttrib(xoj::xml_attrs::URL_STR, l->getUrl().c_str());
+        } else if (e->getType() == ELEMENT_COMMENT) {
+            auto* c = dynamic_cast<const PdfComment*>(e);
+            auto* comment = new XmlTextNode(TAG_NAMES[TagType::COMMENT], c->getText());
+            layer->addChild(comment);
+
+            comment->setAttrib(xoj::xml_attrs::MATRIX_STR, makeMatrixVector(*c));
+            comment->setAttrib(xoj::xml_attrs::COLOR_STR, getColorStr(c->getColor()).c_str());
+            comment->setAttrib(xoj::xml_attrs::AUTHOR_STR, c->getAuthor().c_str());
+            comment->setAttrib(xoj::xml_attrs::DATE_STR, c->getDate().c_str());
         }
     }
 }

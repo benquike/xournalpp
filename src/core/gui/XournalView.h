@@ -88,6 +88,7 @@ public:
     void endTextAllPages(XojPageView* except = nullptr) const;
 
     void endLinkAllPages(XojPageView* except = nullptr) const;
+    void endCommentAllPages(XojPageView* except = nullptr) const;
 
     void endSplineAllPages() const;
 

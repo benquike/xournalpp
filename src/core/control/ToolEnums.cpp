@@ -33,9 +33,24 @@ auto isSelectToolTypeSingleLayer(ToolType type) -> bool {
 }
 
 auto requiresClearedSelection(ToolType type) -> bool {
-    return type == TOOL_PEN || type == TOOL_HIGHLIGHTER || type == TOOL_ERASER || type == TOOL_TEXT ||
-           type == TOOL_LATEX || type == TOOL_IMAGE || type == TOOL_SELECT_PDF_TEXT_RECT ||
-           type == TOOL_SELECT_PDF_TEXT_RECT || type == TOOL_VERTICAL_SPACE;
+    // Invariant: Annotation tools operate with an empty page selection.
+    // Why: Prevents accidental modification or deletion of selected strokes when creating new elements.
+    // Example: Activating TOOL_PDF_COMMENT clears existing element selection.
+    switch (type) {
+        case TOOL_PEN:
+        case TOOL_HIGHLIGHTER:
+        case TOOL_ERASER:
+        case TOOL_TEXT:
+        case TOOL_LATEX:
+        case TOOL_IMAGE:
+        case TOOL_SELECT_PDF_TEXT_LINEAR:
+        case TOOL_SELECT_PDF_TEXT_RECT:
+        case TOOL_VERTICAL_SPACE:
+        case TOOL_PDF_COMMENT:
+            return true;
+        default:
+            return false;
+    }
 }
 
 
@@ -133,6 +148,7 @@ static constexpr auto makeToolCaps() {
     caps[TOOL_LASER_POINTER_HIGHLIGHTER - TOOL_PEN] = TOOL_CAP_COLOR | TOOL_CAP_SIZE;
     caps[TOOL_LINK - TOOL_PEN] = TOOL_CAP_NONE;
     caps[TOOL_LATEX - TOOL_PEN] = TOOL_CAP_COLOR;
+    caps[TOOL_PDF_COMMENT - TOOL_PEN] = TOOL_CAP_COLOR;
 
     return caps;
 }

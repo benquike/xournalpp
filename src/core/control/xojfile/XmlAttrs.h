@@ -74,6 +74,10 @@ constexpr auto URL_STR = u8"url";
 // attachment
 constexpr auto PATH_STR = u8"path";
 
+// comment
+constexpr auto AUTHOR_STR = u8"author";
+constexpr auto DATE_STR = u8"date";
+
 
 class Domain {
 public:

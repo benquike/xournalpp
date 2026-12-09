@@ -42,6 +42,7 @@ class TexImage;
 class Text;
 class TextAlignment;
 class Link;
+class PdfComment;
 
 namespace xoj::util {
 class InputStream;
@@ -123,6 +124,10 @@ private:
                  std::string url) override;
     void setLinkContent(std::string contents) override;
     void finalizeLink() override;
+
+    void addComment(Color color, xoj::util::Matrix matrix, std::string author, std::string date) override;
+    void setCommentContent(std::string contents) override;
+    void finalizeComment() override;
 
     void logError(const std::string& error) override;
 
@@ -209,6 +214,7 @@ private:
     std::unique_ptr<Image> image;
     std::unique_ptr<TexImage> teximage;
     std::unique_ptr<Link> link;
+    std::unique_ptr<PdfComment> comment;
 
     /// File format version <= 4 stores Image/TexImage's position as a rectangle to put the image into
     std::optional<xoj::util::Rectangle<double>> currentElementFrameLegacy;

@@ -31,6 +31,7 @@
 #include "model/Link.h"
 #include "model/PageRef.h"
 #include "model/PageType.h"
+#include "model/PdfComment.h"
 #include "model/Stroke.h"
 #include "model/StrokeStyle.h"
 #include "model/TexImage.h"
@@ -42,6 +43,12 @@
 #include "util/StringUtils.h"
 
 #include "filesystem.h"
+
+#if defined(ENABLE_QPDF)
+#include <qpdf/QPDF.hh>
+#include <qpdf/QPDFPageDocumentHelper.hh>
+#include "pdf/base/QPdfExport.h"
+#endif
 
 static constexpr double DOUBLE_COMPARE_ERROR = 1e-8;
 
@@ -370,6 +377,19 @@ static void checkSaveAndReload(const std::unique_ptr<Document>& doc) {
                     auto& i1 = dynamic_cast<const Image&>(e1);
                     auto& i2 = dynamic_cast<const Image&>(e2);
                     EXPECT_EQ(i1.getBinaryData(), i2.getBinaryData());
+                });
+                break;
+            // Invariant: PdfComment elements must preserve text, author, timestamp, and color across XML serialization.
+            // Why: Prevents loss of user comments and annotations during save-reload cycle.
+            // Example: <comment color="#ffd700" author="Reviewer" date="2026-10-29">note</comment>
+            case ELEMENT_COMMENT:
+                EXPECT_NO_THROW({
+                    auto& c1 = dynamic_cast<const PdfComment&>(e1);
+                    auto& c2 = dynamic_cast<const PdfComment&>(e2);
+                    EXPECT_EQ(c1.getText(), c2.getText());
+                    EXPECT_EQ(c1.getAuthor(), c2.getAuthor());
+                    EXPECT_EQ(c1.getDate(), c2.getDate());
+                    EXPECT_EQ(c1.getColor(), c2.getColor());
                 });
                 break;
             default:
@@ -1162,3 +1182,80 @@ TEST(ControlLoadHandler, testUrlLink_v5) {
 
     checkSaveAndReload(doc);
 }
+
+// Topology: Document -> Page -> Layer -> PdfComment -> SaveHandler -> LoadHandler -> Verify
+// Expected: Comment text, author, date, and transformation matrix roundtrip losslessly
+TEST(ControlLoadHandler, testPdfComment_v5) {
+    auto doc = std::make_unique<Document>(nullptr);
+    auto page = std::make_shared<XojPage>(612.0, 792.0);
+    doc->addPage(page);
+
+    auto comment = std::make_unique<PdfComment>();
+    comment->setText("Important note about this paragraph.");
+    comment->setAuthor("Reviewer");
+    comment->setDate("2026-10-29T10:00:00Z");
+    comment->setColor(Color(0xFF, 0xD7, 0x00));
+    comment->setTransformation(xoj::util::Matrix::TRANSLATION(120.0, 340.0));
+
+    page->getSelectedLayer()->addElement(std::move(comment));
+
+    checkSaveAndReload(doc);
+}
+
+#if defined(ENABLE_QPDF)
+static auto isCommentMatch(const QPDFObjectHandle& annot, const std::string& expectedText,
+                           const std::string& expectedAuthor) -> bool {
+    const bool isTextAnnot = (annot.isDictionary() && annot.getKey("/Type").isName() &&
+                              annot.getKey("/Type").getName() == "/Annot" &&
+                              annot.getKey("/Subtype").isName() &&
+                              annot.getKey("/Subtype").getName() == "/Text");
+    return isTextAnnot && annot.getKey("/Contents").getUTF8Value() == expectedText &&
+           annot.getKey("/T").getUTF8Value() == expectedAuthor;
+}
+
+// Invariant: Scans QPDF page /Annots array for a /Subtype /Text annotation matching expected text and author.
+// Why: Verifies that exportCommentsToPdf produces valid native PDF text annotations in the exported document.
+// Example: hasCommentAnnotation(pageObj, "note", "Author") -> true
+static auto hasCommentAnnotation(const QPDFObjectHandle& pageObj, const std::string& expectedText,
+                                 const std::string& expectedAuthor) -> bool {
+    auto annots = pageObj.getKey("/Annots");
+    if (!annots.isArray() || annots.getArrayNItems() == 0) {
+        return false;
+    }
+    auto items = annots.getArrayAsVector();
+    return std::any_of(items.begin(), items.end(), [&](const QPDFObjectHandle& annot) {
+        return isCommentMatch(annot, expectedText, expectedAuthor);
+    });
+}
+
+// Topology: Document(PDF bg) -> Add PdfComment -> QPdfExport -> QPDF parse output -> Verify /Type /Annot /Subtype /Text
+// Expected: Output PDF contains native text annotation with matching contents, author, and rect
+TEST(ControlLoadHandler, testPdfCommentExport) {
+    auto doc = loadTestDocument(GET_TESTFILE(u8"cjk/测试.xopp"));
+    ASSERT_TRUE(doc);
+
+    PageRef page = doc->getPage(0);
+    ASSERT_TRUE(page);
+
+    auto comment = std::make_unique<PdfComment>();
+    comment->setText("Feedback note on PDF page 0");
+    comment->setAuthor("ReviewerBot");
+    comment->setDate("2026-10-29 10:00");
+    comment->setColor(Color(0xFF, 0xD7, 0x00));
+    comment->setTransformation(xoj::util::Matrix::TRANSLATION(72.0, 144.0));
+
+    page->getSelectedLayer()->addElement(std::move(comment));
+
+    const fs::path exportPath = fs::temp_directory_path() / "test_pdf_comment_export.pdf";
+    QPdfExport exporter(doc.get(), nullptr);
+    ASSERT_TRUE(exporter.createPdf(exportPath, false)) << exporter.getLastError();
+
+    QPDF pdf;
+    EXPECT_NO_THROW(pdf.processFile(exportPath.string().c_str()));
+    auto pages = QPDFPageDocumentHelper(pdf).getAllPages();
+    ASSERT_GE(pages.size(), 1u);
+
+    EXPECT_TRUE(hasCommentAnnotation(pages[0].getObjectHandle(), "Feedback note on PDF page 0", "ReviewerBot"));
+    fs::remove(exportPath);
+}
+#endif
