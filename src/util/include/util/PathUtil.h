@@ -83,8 +83,11 @@ void clearExtensions(fs::path& path, const std::string& ext = "");
 [[maybe_unused]] [[nodiscard]] std::optional<std::string> toUri(const fs::path& path);
 
 
+[[maybe_unused]] [[nodiscard]] bool isContentUri(fs::path const& path);
 [[maybe_unused]] [[nodiscard]] fs::path fromGFile(GFile* file);
 [[maybe_unused]] [[nodiscard]] xoj::util::GObjectSPtr<GFile> toGFile(fs::path const& path);
+[[maybe_unused]] [[nodiscard]] std::optional<fs::path> copyGFileToTempFile(GFile* file, std::string& errorMsg);
+[[maybe_unused]] [[nodiscard]] bool copyFileToGFile(fs::path const& localFile, GFile* destFile, std::string& errorMsg);
 
 /**
  * Stores a string in the encoding used by glib for filepaths

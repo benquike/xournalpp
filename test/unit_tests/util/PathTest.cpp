@@ -11,6 +11,7 @@
 
 
 #include <filesystem>
+#include <fstream>
 
 #include <gtest/gtest.h>
 
@@ -221,4 +222,51 @@ TEST(UtilPath, pathGFilenameConvertion) {
     };
     test(u8"foo/µbar/Ñ/ë€ds测试q.pdf");
     test(u8"/foo/µbar/Ñ/ë€ds测试q.pdf");
+}
+
+static void writeBinaryFile(fs::path const& p, std::string_view data) {
+    std::ofstream out(p, std::ios::binary | std::ios::trunc);
+    out.write(data.data(), static_cast<std::streamsize>(data.size()));
+}
+
+static auto readBinaryFile(fs::path const& p) -> std::string {
+    std::ifstream in(p, std::ios::binary);
+    return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+}
+
+// Topology: content:// URI fs::path <-> Util::toGFile() -> GFile URI -> Util::fromGFile()
+// Expected: isContentUri() matches content:// only, and fromGFile/toGFile preserve content:// URIs.
+TEST(UtilPath, contentUriDetectionAndGFileConversion) {
+    const fs::path contentPath(u8"content://com.android.providers.downloads/document/42");
+    EXPECT_TRUE(Util::isContentUri(contentPath));
+    EXPECT_FALSE(Util::isContentUri(fs::path("/tmp/test.xopp")));
+    EXPECT_FALSE(Util::isContentUri(fs::path("file:///tmp/test.xopp")));
+
+    auto gfile = Util::toGFile(contentPath);
+    ASSERT_NE(gfile.get(), nullptr);
+    EXPECT_EQ(Util::fromGFile(gfile.get()), contentPath);
+    EXPECT_TRUE(Util::fromGFile(nullptr).empty());
+}
+
+// Topology: src file -> Util::copyFileToGFile() -> GFile -> Util::copyGFileToTempFile() -> cached file
+// Expected: Byte-for-byte identical contents round-tripped through GIO GFile streams.
+TEST(UtilPath, gFileTempStreamRoundTrip) {
+    const fs::path srcPath = fs::temp_directory_path() / "xoj_gfile_src.bin";
+    const fs::path dstPath = fs::temp_directory_path() / "xoj_gfile_dst.bin";
+    const std::string payload = "Xournal++ GFile stream test payload \x01\x02\x03";
+    writeBinaryFile(srcPath, payload);
+    writeBinaryFile(dstPath, "");
+
+    auto dstGFile = Util::toGFile(dstPath);
+    std::string errMsg;
+    EXPECT_TRUE(Util::copyFileToGFile(srcPath, dstGFile.get(), errMsg)) << errMsg;
+
+    auto cached = Util::copyGFileToTempFile(dstGFile.get(), errMsg);
+    ASSERT_TRUE(cached.has_value()) << errMsg;
+    EXPECT_EQ(readBinaryFile(*cached), payload);
+
+    std::error_code ec;
+    fs::remove(srcPath, ec);
+    fs::remove(dstPath, ec);
+    fs::remove(*cached, ec);
 }

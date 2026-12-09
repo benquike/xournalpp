@@ -74,7 +74,16 @@ LoadHandler::LoadHandler(std::vector<std::string>* errorMessages):
         minimalFileVersion(0),
         isGzFile(false) {}
 
-LoadHandler::~LoadHandler() = default;
+LoadHandler::~LoadHandler() {
+    // Invariant: Removes any temporary cache file materialized from an Android content:// URI.
+    // Why: Prevents orphaned temporary document copies from accumulating in app cache.
+    // Example: Destructor closes zipFp and deletes /tmp/xoj_uri_XXXXXX.xopp after loading.
+    if (this->tempCacheFile) {
+        this->zipFp.reset();
+        std::error_code ec;
+        fs::remove(*this->tempCacheFile, ec);
+    }
+}
 
 auto LoadHandler::isAttachedPdfMissing() const -> bool { return this->attachedPdfMissing; }
 
@@ -557,15 +566,36 @@ void LoadHandler::logError(const std::string& error) {
 }
 
 
+// Invariant: Materializes an Android content:// URI into a local temporary file and returns its path.
+// Why: libzip and gzopen require POSIX file paths that Android SAF URIs do not provide.
+// Example: materializeContentUriOrThrow("content://.../doc/1") -> "/tmp/xoj_uri_XXXXXX.xopp"
+static auto materializeContentUriOrThrow(fs::path const& filepath) -> fs::path {
+    auto gfile = Util::toGFile(filepath);
+    std::string errMsg;
+    auto cached = Util::copyGFileToTempFile(gfile.get(), errMsg);
+    if (!cached) {
+        throw std::runtime_error{errMsg};
+    }
+    return std::move(*cached);
+}
+
 auto LoadHandler::openFile(fs::path const& filepath) -> std::unique_ptr<xoj::util::InputStream> {
     this->xournalFilepath = filepath;
+    fs::path openPath = filepath;
+    // Invariant: Resolves content:// URIs through a local temporary cache file before opening.
+    // Why: Keeps openFile() flat while supporting Android Storage Access Framework URIs.
+    // Example: content://.../doc/1 -> openPath = *this->tempCacheFile
+    if (Util::isContentUri(filepath)) {
+        this->tempCacheFile = materializeContentUriOrThrow(filepath);
+        openPath = *this->tempCacheFile;
+    }
     int zipError = 0;
-    this->zipFp = zip_wrapper{zip_open(char_cast(filepath.u8string().c_str()), ZIP_RDONLY, &zipError)};
+    this->zipFp = zip_wrapper{zip_open(char_cast(openPath.u8string().c_str()), ZIP_RDONLY, &zipError)};
 
     // Check if file is a gzip
     if (!this->zipFp && zipError == ZIP_ER_NOZIP) {
         this->isGzFile = true;
-        return std::make_unique<xoj::util::GzInputStream>(filepath);
+        return std::make_unique<xoj::util::GzInputStream>(openPath);
     }
 
     // Check if file is a zip

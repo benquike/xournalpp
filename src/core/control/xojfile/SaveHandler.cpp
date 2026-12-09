@@ -7,6 +7,7 @@
 #include <cairo.h>                  // for cairo_surface_t
 #include <gdk-pixbuf/gdk-pixbuf.h>  // for gdk_pixbuf_save
 #include <glib.h>                   // for g_free, g_strdup_printf
+#include <glib/gstdio.h>            // for g_close
 
 #include "control/pagetype/PageTypeHandler.h"  // for PageTypeHandler
 #include "control/xml/XmlImageNode.h"          // for XmlImageNode
@@ -28,6 +29,7 @@
 #include "model/Link.h"                        // for Link
 #include "model/PageType.h"                    // for PageType
 #include "model/PdfComment.h"                  // for PdfComment
+#include "util/raii/CStringWrapper.h"          // for OwnedCString
 #include "model/Point.h"                       // for Point
 #include "model/Stroke.h"                      // for Stroke, StrokeCapStyle
 #include "model/StrokeStyle.h"                 // for StrokeStyle
@@ -422,7 +424,42 @@ void SaveHandler::writeBackgroundName(XmlNode* background, ConstPageRef p) {
     }
 }
 
+// Invariant: Saves a document to an Android content:// URI via a local temporary file and GOutputStream.
+// Why: GzOutputStream and gdk_pixbuf_save require POSIX paths that Android SAF URIs lack.
+// Example: saveToContentUri(*this, "content://.../doc/1", listener, errorMessage)
+static void saveToContentUri(SaveHandler& handler, const fs::path& filepath, ProgressListener* listener,
+                             std::string& errorMessage) {
+    gchar* tmpName = nullptr;
+    GError* err = nullptr;
+    const gint fd = g_file_open_tmp("xoj_save_XXXXXX.xopp", &tmpName, &err);
+    xoj::util::OwnedCString ownedTmpName = xoj::util::OwnedCString::assumeOwnership(tmpName);
+    if (fd < 0) {
+        errorMessage = err ? err->message : "Failed to create temporary save file";
+        g_clear_error(&err);
+        return;
+    }
+    g_close(fd, nullptr);
+
+    fs::path tempPath = Util::fromGFilename(ownedTmpName.get());
+    handler.saveTo(tempPath, listener);
+    if (errorMessage.empty()) {
+        auto destGFile = Util::toGFile(filepath);
+        std::string copyErr;
+        errorMessage = Util::copyFileToGFile(tempPath, destGFile.get(), copyErr) ? std::string{} : copyErr;
+    }
+    std::error_code ec;
+    fs::remove(tempPath, ec);
+}
+
 void SaveHandler::saveTo(const fs::path& filepath, ProgressListener* listener) {
+    // Invariant: Routes Android content:// URIs through saveToContentUri before GzOutputStream.
+    // Why: Prevents attempting POSIX open() on a content:// URI.
+    // Example: SaveHandler::saveTo("content://.../doc/1") -> saveToContentUri()
+    if (Util::isContentUri(filepath)) {
+        saveToContentUri(*this, filepath, listener, this->errorMessage);
+        return;
+    }
+
     GzOutputStream out(filepath);
 
     if (!out.getLastError().empty()) {

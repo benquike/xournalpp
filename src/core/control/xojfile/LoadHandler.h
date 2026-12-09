@@ -203,6 +203,7 @@ private:
     using zip_wrapper = std::unique_ptr<zip_t, zip_deleter>;
     zip_wrapper zipFp;
     bool isGzFile;
+    std::optional<fs::path> tempCacheFile;
 
     std::vector<PageRef> pages;
     std::unordered_map<fs::path, fs::path> audioFiles;

@@ -1,6 +1,7 @@
 #include "util/PathUtil.h"
 
 #include <algorithm>
+#include <array>
 #include <cstdlib>      // for system
 #include <fstream>      // for ifstream, char_traits, basic_ist...
 #include <iterator>     // for begin
@@ -12,6 +13,7 @@
 #include <variant>
 
 #include <glib.h>          // for gchar, g_free, g_filename_to_uri
+#include <glib/gstdio.h>   // for g_close
 
 #include "util/PlaceholderString.h"  // for PlaceholderString
 #include "util/StringUtils.h"        // for replace_pair, StringUtils
@@ -285,12 +287,151 @@ auto Util::toUri(const fs::path& path) -> std::optional<std::string> {
     return {std::move(uriString)};
 }
 
+auto Util::isContentUri(fs::path const& path) -> bool {
+    const auto u8 = path.u8string();
+    return u8.rfind(u8"content://", 0) == 0;
+}
+
 auto Util::fromGFile(GFile* file) -> fs::path {
-    return GFilename(g_file_peek_path(file)).toPath().value_or(fs::path());
+    // Invariant: Returns an empty path when given a null GFile pointer.
+    // Why: Prevents dereferencing null GFile handles returned by cancelled file pickers.
+    // Example: Util::fromGFile(nullptr) -> fs::path()
+    if (!file) {
+        return fs::path();
+    }
+    if (const char* path = g_file_peek_path(file); path != nullptr) {
+        return GFilename(path).toPath().value_or(fs::path());
+    }
+    xoj::util::OwnedCString uri = xoj::util::OwnedCString::assumeOwnership(g_file_get_uri(file));
+    // Invariant: Preserves non-POSIX content:// URIs as UTF-8 fs::path strings when no local path exists.
+    // Why: Android Storage Access Framework returns content:// GFiles where g_file_peek_path() is null.
+    // Example: content://com.android.providers/doc/1 -> fs::path("content://com.android.providers/doc/1")
+    if (uri && std::string_view(uri.get()).rfind("content://", 0) == 0) {
+        return fs::path(std::u8string_view(reinterpret_cast<const char8_t*>(uri.get())));
+    }
+    return fs::path();
 }
 
 auto Util::toGFile(fs::path const& path) -> xoj::util::GObjectSPtr<GFile> {
+    if (isContentUri(path)) {
+        return xoj::util::GObjectSPtr<GFile>(g_file_new_for_uri(char_cast(path.u8string().c_str())), xoj::util::adopt);
+    }
     return xoj::util::GObjectSPtr<GFile>(g_file_new_for_path(GFilename(path).c_str()), xoj::util::adopt);
+}
+
+auto Util::copyGFileToTempFile(GFile* file, std::string& errorMsg) -> std::optional<fs::path> {
+    // Invariant: Requires a valid non-null GFile handle to read from.
+    // Why: Prevents GLib critical assertions on null GFile pointers.
+    // Example: copyGFileToTempFile(nullptr, err) -> std::nullopt
+    if (!file) {
+        errorMsg = "Null GFile handle";
+        return std::nullopt;
+    }
+
+    GError* err = nullptr;
+    xoj::util::GObjectSPtr<GFileInputStream> in(g_file_read(file, nullptr, &err), xoj::util::adopt);
+    if (!in) {
+        errorMsg = err ? err->message : "Failed to open GFile for reading";
+        g_clear_error(&err);
+        return std::nullopt;
+    }
+
+    gchar* tmpName = nullptr;
+    const gint fd = g_file_open_tmp("xoj_uri_XXXXXX.xopp", &tmpName, &err);
+    xoj::util::OwnedCString ownedTmpName = xoj::util::OwnedCString::assumeOwnership(tmpName);
+    if (fd < 0) {
+        errorMsg = err ? err->message : "Failed to create temporary cache file";
+        g_clear_error(&err);
+        return std::nullopt;
+    }
+    g_close(fd, nullptr);
+
+    fs::path tmpPath = GFilename(ownedTmpName.get()).toPath().value_or(fs::path());
+    std::ofstream out(tmpPath, std::ios::binary | std::ios::trunc);
+    if (!out.is_open()) {
+        errorMsg = "Failed to open temporary cache file for writing";
+        std::error_code ec;
+        fs::remove(tmpPath, ec);
+        return std::nullopt;
+    }
+
+    std::array<char, 65536> buf{};
+    gssize bytesRead = 0;
+    while ((bytesRead = g_input_stream_read(G_INPUT_STREAM(in.get()), buf.data(), buf.size(), nullptr, &err)) > 0) {
+        out.write(buf.data(), bytesRead);
+    }
+    out.close();
+
+    if (bytesRead < 0) {
+        errorMsg = err ? err->message : "Failed reading from GFile stream";
+        g_clear_error(&err);
+        std::error_code ec;
+        fs::remove(tmpPath, ec);
+        return std::nullopt;
+    }
+    return tmpPath;
+}
+
+static auto writeChunkToOutputStream(GOutputStream* out, const char* data, std::streamsize count,
+                                     std::string& errorMsg) -> bool {
+    // Invariant: Skips zero-byte reads at EOF cleanly without issuing a zero-length write.
+    // Why: Avoids unnecessary stream calls when ifstream hits EOF after the last block.
+    // Example: writeChunkToOutputStream(out, buf, 0, err) -> true
+    if (count <= 0) {
+        return true;
+    }
+    GError* err = nullptr;
+    gsize bytesWritten = 0;
+    if (!g_output_stream_write_all(out, data, static_cast<gsize>(count), &bytesWritten, nullptr, &err)) {
+        errorMsg = err ? err->message : "Failed writing to destination GFile stream";
+        g_clear_error(&err);
+        return false;
+    }
+    return true;
+}
+
+auto Util::copyFileToGFile(fs::path const& localFile, GFile* destFile, std::string& errorMsg) -> bool {
+    // Invariant: Requires a valid destination GFile handle and readable local source file.
+    // Why: Avoids truncating or corrupting the destination Android document on invalid inputs.
+    // Example: copyFileToGFile(tmpPath, destGFile, err) -> true
+    if (!destFile) {
+        errorMsg = "Null destination GFile handle";
+        return false;
+    }
+    std::ifstream in(localFile, std::ios::binary);
+    if (!in.is_open()) {
+        errorMsg = "Failed to open local file for reading";
+        return false;
+    }
+
+    GError* err = nullptr;
+    xoj::util::GObjectSPtr<GFileOutputStream> out(
+            g_file_replace(destFile, nullptr, FALSE, G_FILE_CREATE_NONE, nullptr, &err), xoj::util::adopt);
+    if (!out) {
+        errorMsg = err ? err->message : "Failed to open destination GFile for writing";
+        g_clear_error(&err);
+        return false;
+    }
+
+    std::array<char, 65536> buf{};
+    bool ok = true;
+    while (in && ok) {
+        in.read(buf.data(), buf.size());
+        ok = writeChunkToOutputStream(G_OUTPUT_STREAM(out.get()), buf.data(), in.gcount(), errorMsg);
+    }
+    // Invariant: Aborts before closing the output stream if any chunk write failed.
+    // Why: Preserves the first chunk write error message instead of overwriting it on close.
+    // Example: ok == false -> returns false with errorMsg set.
+    if (!ok) {
+        return false;
+    }
+
+    if (!g_output_stream_close(G_OUTPUT_STREAM(out.get()), nullptr, &err)) {
+        errorMsg = err ? err->message : "Failed closing destination GFile stream";
+        g_clear_error(&err);
+        return false;
+    }
+    return true;
 }
 
 auto Util::fromGFilename(const char* path) -> fs::path { return GFilename(path).toPath().value_or(fs::path()); }
