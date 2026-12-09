@@ -320,6 +320,28 @@ struct ActionProperties<Action::PDF_NIGHT_MODE> {
 };
 
 template <>
+struct ActionProperties<Action::PDF_SEPIA_MODE> {
+    using state_type = bool;
+    static state_type initialState(Control* ctrl) { return ctrl->getSettings()->isPdfSepiaMode(); }
+    static void callback(GSimpleAction* ga, GVariant* p, Control* ctrl) {
+        g_simple_action_set_state(ga, p);
+        bool enabled = g_variant_get_boolean(p);
+        ctrl->setPdfSepiaMode(enabled);
+    }
+};
+
+template <>
+struct ActionProperties<Action::READER_MODE> {
+    using state_type = bool;
+    static constexpr state_type initialState(Control*) { return false; }
+    static void callback(GSimpleAction* ga, GVariant* p, Control* ctrl) {
+        g_simple_action_set_state(ga, p);
+        bool enabled = g_variant_get_boolean(p);
+        ctrl->setReaderMode(enabled);
+    }
+};
+
+template <>
 struct ActionProperties<Action::SHOW_SIDEBAR> {
     using state_type = bool;
     static state_type initialState(Control* ctrl) { return ctrl->getSettings()->isSidebarVisible(); }

@@ -75,6 +75,7 @@ void Settings::loadDefault() {
     this->showPageShadow = true;
     this->presentationMode = false;
     this->pdfNightMode = false;
+    this->pdfSepiaMode = false;
 
     this->numColumns = 1;  // only one of these applies at a time
     this->numRows = 1;
@@ -508,6 +509,8 @@ void Settings::parseItem(xmlDocPtr doc, xmlNodePtr cur) {
         this->presentationMode = xmlStrcmp(value, reinterpret_cast<const xmlChar*>("true")) == 0;
     } else if (xmlStrcmp(name, reinterpret_cast<const xmlChar*>("pdfNightMode")) == 0) {
         this->pdfNightMode = xmlStrcmp(value, reinterpret_cast<const xmlChar*>("true")) == 0;
+    } else if (xmlStrcmp(name, reinterpret_cast<const xmlChar*>("pdfSepiaMode")) == 0) {
+        this->pdfSepiaMode = xmlStrcmp(value, reinterpret_cast<const xmlChar*>("true")) == 0;
     } else if (xmlStrcmp(name, reinterpret_cast<const xmlChar*>("autoloadMostRecent")) == 0) {
         this->autoloadMostRecent = xmlStrcmp(value, reinterpret_cast<const xmlChar*>("true")) == 0;
     } else if (xmlStrcmp(name, reinterpret_cast<const xmlChar*>("autoloadPdfXoj")) == 0) {
@@ -1082,6 +1085,7 @@ void Settings::save() {
     ATTACH_COMMENT("The icon theme, allowed values are \"disabled\", \"onDrawOfLastPage\", and \"onScrollOfLastPage\"");
     SAVE_BOOL_PROP(presentationMode);
     SAVE_BOOL_PROP(pdfNightMode);
+    SAVE_BOOL_PROP(pdfSepiaMode);
 
     auto defaultViewModeAttributes = viewModeToSettingsString(viewModes.at(PresetViewModeIds::VIEW_MODE_DEFAULT));
     auto fullscreenViewModeAttributes = viewModeToSettingsString(viewModes.at(PresetViewModeIds::VIEW_MODE_FULLSCREEN));
@@ -1877,6 +1881,16 @@ void Settings::setPdfNightMode(bool enabled) {
 }
 
 auto Settings::isPdfNightMode() const -> bool { return this->pdfNightMode; }
+
+void Settings::setPdfSepiaMode(bool enabled) {
+    if (this->pdfSepiaMode == enabled) {
+        return;
+    }
+    this->pdfSepiaMode = enabled;
+    save();
+}
+
+auto Settings::isPdfSepiaMode() const -> bool { return this->pdfSepiaMode; }
 
 void Settings::setPressureSensitivity(gboolean presureSensitivity) {
     if (this->pressureSensitivity == presureSensitivity) {

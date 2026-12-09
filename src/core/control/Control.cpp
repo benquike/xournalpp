@@ -1064,6 +1064,36 @@ void Control::setPdfNightMode(bool enabled) {
     win->getXournal()->rerenderPages();
 }
 
+void Control::setPdfSepiaMode(bool enabled) {
+    settings->setPdfSepiaMode(enabled);
+    // Invariant: Rebuilds PDF page caches and rerenders visible pages when sepia tinting changes.
+    // Why: Cached buffers hold non-tinted or tinted pixels and must refresh immediately.
+    // Example: setPdfSepiaMode(true) -> recreatePdfCache() + rerenderPages()
+    if (!win || !win->getXournal()) {
+        return;
+    }
+    win->getXournal()->recreatePdfCache();
+    win->getXournal()->rerenderPages();
+}
+
+void Control::setReaderMode(bool enabled) {
+    // Invariant: Switches between distraction-free reading (hidden chrome + fullscreen) and default view mode.
+    // Why: Provides one-tap immersive ebook reading on mobile and desktop.
+    // Example: setReaderMode(true) -> hides toolbars/menubar/sidebar and enters fullscreen.
+    if (!enabled) {
+        setViewFullscreenMode(false);
+        this->loadViewMode(VIEW_MODE_DEFAULT);
+        return;
+    }
+    this->loadViewMode(VIEW_MODE_FULLSCREEN);
+    if (this->win) {
+        this->win->setToolbarVisible(false);
+        this->win->setMenubarVisible(false);
+    }
+    setShowSidebar(false);
+    setViewFullscreenMode(true);
+}
+
 void Control::setViewPresentationMode(bool enabled) {
     if (enabled) {
         this->loadViewMode(VIEW_MODE_PRESENTATION);

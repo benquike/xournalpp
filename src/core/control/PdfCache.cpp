@@ -67,11 +67,23 @@ void PdfCache::setNightMode(bool enabled) {
     this->data.clear();
 }
 
+void PdfCache::setSepiaMode(bool enabled) {
+    // Invariant: Clears cached page buffers whenever PDF sepia mode flips.
+    // Why: Cached buffers must be re-rendered to apply or remove warm paper tinting.
+    // Example: setSepiaMode(true) -> data.clear() so pages re-render with sepia tint.
+    if (this->sepiaMode == enabled) {
+        return;
+    }
+    this->sepiaMode = enabled;
+    this->data.clear();
+}
+
 void PdfCache::updateSettings(Settings* settings) {
     if (settings) {
         setMaxSize(as_unsigned(settings->getPdfPageCacheSize()));
         setRefreshThreshold(settings->getPDFPageRerenderThreshold());
         setNightMode(settings->isPdfNightMode());
+        setSepiaMode(settings->isPdfSepiaMode());
     }
 }
 
@@ -158,6 +170,17 @@ void PdfCache::render(cairo_t* cr, size_t pdfPageNo, double zoom, double pageWid
             cairo_save(bufCr);
             cairo_set_operator(bufCr, CAIRO_OPERATOR_DIFFERENCE);
             cairo_set_source_rgb(bufCr, 1.0, 1.0, 1.0);
+            cairo_paint(bufCr);
+            cairo_restore(bufCr);
+        }
+        // Invariant: Applies a warm paper multiply tint when sepia mode is active.
+        // Why: Reduces blue-light glare during daytime ebook reading without altering ink contrast.
+        // Example: White PDF background (1,1,1) -> warm cream (0.96, 0.90, 0.78).
+        if (this->sepiaMode) {
+            cairo_t* bufCr = buffer.get();
+            cairo_save(bufCr);
+            cairo_set_operator(bufCr, CAIRO_OPERATOR_MULTIPLY);
+            cairo_set_source_rgb(bufCr, 0.96, 0.90, 0.78);
             cairo_paint(bufCr);
             cairo_restore(bufCr);
         }

@@ -33,6 +33,8 @@ constexpr const char* ACTION_NAMES[] = {  // Action to string conversion map
         "presentation-mode",
         "fullscreen",
         "pdf-night-mode",
+        "pdf-sepia-mode",
+        "reader-mode",
         "show-sidebar",
         "show-toolbar",
         "set-layout-vertical",

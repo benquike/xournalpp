@@ -185,6 +185,8 @@ public:
     void setViewFullscreenMode(bool enabled);
     void setViewPresentationMode(bool enabled);
     void setPdfNightMode(bool enabled);
+    void setPdfSepiaMode(bool enabled);
+    void setReaderMode(bool enabled);
     void setPairsOffset(int numOffset);
     void setViewColumns(int numColumns);
     void setViewRows(int numRows);

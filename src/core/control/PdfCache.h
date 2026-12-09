@@ -60,6 +60,7 @@ public:
     void setMaxSize(size_t newSize);
 
     void setNightMode(bool enabled);
+    void setSepiaMode(bool enabled);
 
     void updateSettings(Settings* settings);
 
@@ -91,6 +92,7 @@ private:
     std::deque<std::unique_ptr<PdfCacheEntry>> data;
     decltype(data)::size_type maxSize = 0;
     bool nightMode = false;
+    bool sepiaMode = false;
 
     double zoomRefreshThreshold;
 };

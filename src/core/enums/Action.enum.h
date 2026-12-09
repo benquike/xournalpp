@@ -64,6 +64,8 @@ enum class Action : size_t {
     PRESENTATION_MODE,
     FULLSCREEN,
     PDF_NIGHT_MODE,
+    PDF_SEPIA_MODE,
+    READER_MODE,
     SHOW_SIDEBAR,
     SHOW_TOOLBAR,
     SET_LAYOUT_VERTICAL,
