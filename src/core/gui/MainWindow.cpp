@@ -60,6 +60,22 @@ using std::string;
 
 static void themeCallback(GObject*, GParamSpec*, gpointer data) { static_cast<MainWindow*>(data)->updateColorscheme(); }
 
+#if defined(__ANDROID__) && GTK_MAJOR_VERSION == 4
+// Invariant: Saves modified backed documents when Android backgrounds the activity.
+// Why: Android may terminate backgrounded processes without firing close-request.
+// Example: Activity pause -> !gtk_window_is_active(win) -> ctrl->save()
+static void onWindowDeactivatedAndroid(GtkWindow* win, GParamSpec*, gpointer data) {
+    if (gtk_window_is_active(win)) {
+        return;
+    }
+    auto* ctrl = static_cast<Control*>(data);
+    if (ctrl->getDocument()->getFilepath().empty() || !ctrl->getUndoRedoHandler()->isChanged()) {
+        return;
+    }
+    ctrl->save();
+}
+#endif
+
 MainWindow::MainWindow(GladeSearchpath* gladeSearchPath, Control* control, GtkApplication* parent):
         GladeGui(gladeSearchPath, "main.glade", "mainWindow"),
         control(control),
@@ -148,6 +164,9 @@ MainWindow::MainWindow(GladeSearchpath* gladeSearchPath, Control* control, GtkAp
             this->control);
     g_signal_connect(this->window, "notify::maximized", xoj::util::wrap_for_g_callback_v<windowMaximizedCallback>,
                      this);
+#ifdef __ANDROID__
+    g_signal_connect(this->window, "notify::is-active", G_CALLBACK(onWindowDeactivatedAndroid), this->control);
+#endif
 #endif
 
     updateScrollbarSidebarPosition();

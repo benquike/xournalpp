@@ -434,6 +434,38 @@ auto Util::copyFileToGFile(fs::path const& localFile, GFile* destFile, std::stri
     return true;
 }
 
+auto Util::readGFileToBytes(GFile* file, std::string& errorMsg) -> std::optional<std::string> {
+    // Invariant: Requires a valid non-null GFile handle to read into memory.
+    // Why: Avoids GLib critical assertions on null GFile handles from failed URI lookups.
+    // Example: readGFileToBytes(gfile, err) -> std::string containing document bytes
+    if (!file) {
+        errorMsg = "Null GFile handle";
+        return std::nullopt;
+    }
+
+    GError* err = nullptr;
+    xoj::util::GObjectSPtr<GFileInputStream> in(g_file_read(file, nullptr, &err), xoj::util::adopt);
+    if (!in) {
+        errorMsg = err ? err->message : "Failed to open GFile for reading";
+        g_clear_error(&err);
+        return std::nullopt;
+    }
+
+    std::string result;
+    std::array<char, 65536> buf{};
+    gssize bytesRead = 0;
+    while ((bytesRead = g_input_stream_read(G_INPUT_STREAM(in.get()), buf.data(), buf.size(), nullptr, &err)) > 0) {
+        result.append(buf.data(), static_cast<size_t>(bytesRead));
+    }
+
+    if (bytesRead < 0) {
+        errorMsg = err ? err->message : "Failed reading from GFile stream";
+        g_clear_error(&err);
+        return std::nullopt;
+    }
+    return result;
+}
+
 auto Util::fromGFilename(const char* path) -> fs::path { return GFilename(path).toPath().value_or(fs::path()); }
 
 auto Util::toGFilename(fs::path const& path) -> GFilename { return GFilename(path); }

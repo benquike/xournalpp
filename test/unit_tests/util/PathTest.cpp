@@ -270,3 +270,20 @@ TEST(UtilPath, gFileTempStreamRoundTrip) {
     fs::remove(dstPath, ec);
     fs::remove(*cached, ec);
 }
+
+// Topology: src file -> Util::toGFile() -> Util::readGFileToBytes() -> in-memory byte buffer
+// Expected: Returns exact byte payload for valid GFile, and nullopt with error message for nullptr.
+TEST(UtilPath, readGFileToBytesTest) {
+    const fs::path srcPath = fs::temp_directory_path() / "xoj_gfile_bytes.bin";
+    const std::string payload = "%PDF-1.7\nXournal++ binary bytes \x00\x01\xff";
+    writeBinaryFile(srcPath, payload);
+
+    std::string errMsg;
+    EXPECT_FALSE(Util::readGFileToBytes(nullptr, errMsg).has_value());
+    auto bytes = Util::readGFileToBytes(Util::toGFile(srcPath).get(), errMsg);
+    ASSERT_TRUE(bytes.has_value()) << errMsg;
+    EXPECT_EQ(*bytes, payload);
+
+    std::error_code ec;
+    fs::remove(srcPath, ec);
+}

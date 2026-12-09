@@ -320,11 +320,36 @@ void Document::setPdfAttributes(const fs::path& filename, bool attachToDocument)
     this->attachPdf = attachToDocument;
 }
 
+// Invariant: Reads an Android content:// PDF URI into an in-memory buffer for XojPdfDocument::load().
+// Why: PDF backends load from POSIX paths or in-memory byte buffers, not Android SAF URIs.
+// Example: readContentUriPdfBytes("content://.../book.pdf", err) -> unique_ptr<string>
+static auto readContentUriPdfBytes(const fs::path& filename, std::string& lastError) -> std::unique_ptr<std::string> {
+    auto gfile = Util::toGFile(filename);
+    std::string errMsg;
+    auto bytes = Util::readGFileToBytes(gfile.get(), errMsg);
+    if (!bytes) {
+        lastError = FS(_F("Document not loaded! ({1}), {2}") % filename.u8string() % errMsg);
+        return nullptr;
+    }
+    return std::make_unique<std::string>(std::move(*bytes));
+}
+
 auto Document::readPdf(const fs::path& filename, bool initPages, bool attachToDocument,
                        std::unique_ptr<std::string> data) -> bool {
     GError* popplerError = nullptr;
 
     lock();
+
+    if (data == nullptr && Util::isContentUri(filename)) {
+        data = readContentUriPdfBytes(filename, lastError);
+    }
+    // Invariant: Aborts PDF load if reading a content:// URI failed before touching pdfDocument.
+    // Why: Prevents falling through to pdfDocument.load(filename) with an unopenable content:// URI.
+    // Example: data == nullptr && isContentUri(filename) -> unlock() and return false
+    if (data == nullptr && Util::isContentUri(filename)) {
+        unlock();
+        return false;
+    }
 
     if (data != nullptr) {
         if (!pdfDocument.load(std::move(data), password, &popplerError)) {
