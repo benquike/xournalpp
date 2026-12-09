@@ -184,6 +184,7 @@ public:
     void setViewPairedPages(bool enabled);
     void setViewFullscreenMode(bool enabled);
     void setViewPresentationMode(bool enabled);
+    void setPdfNightMode(bool enabled);
     void setPairsOffset(int numOffset);
     void setViewColumns(int numColumns);
     void setViewRows(int numRows);

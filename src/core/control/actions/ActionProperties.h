@@ -309,6 +309,17 @@ struct ActionProperties<Action::FULLSCREEN> {
 };
 
 template <>
+struct ActionProperties<Action::PDF_NIGHT_MODE> {
+    using state_type = bool;
+    static state_type initialState(Control* ctrl) { return ctrl->getSettings()->isPdfNightMode(); }
+    static void callback(GSimpleAction* ga, GVariant* p, Control* ctrl) {
+        g_simple_action_set_state(ga, p);
+        bool enabled = g_variant_get_boolean(p);
+        ctrl->setPdfNightMode(enabled);
+    }
+};
+
+template <>
 struct ActionProperties<Action::SHOW_SIDEBAR> {
     using state_type = bool;
     static state_type initialState(Control* ctrl) { return ctrl->getSettings()->isSidebarVisible(); }

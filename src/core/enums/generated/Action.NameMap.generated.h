@@ -32,6 +32,7 @@ constexpr const char* ACTION_NAMES[] = {  // Action to string conversion map
         "paired-pages-offset",
         "presentation-mode",
         "fullscreen",
+        "pdf-night-mode",
         "show-sidebar",
         "show-toolbar",
         "set-layout-vertical",

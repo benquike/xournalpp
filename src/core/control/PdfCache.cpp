@@ -56,10 +56,22 @@ void PdfCache::setMaxSize(size_t newSize) {
     }
 }
 
+void PdfCache::setNightMode(bool enabled) {
+    // Invariant: Clears cached page buffers whenever PDF night mode flips.
+    // Why: Cached buffers store already-inverted or non-inverted pixels and would be stale.
+    // Example: setNightMode(true) -> data.clear() so pages re-render inverted.
+    if (this->nightMode == enabled) {
+        return;
+    }
+    this->nightMode = enabled;
+    this->data.clear();
+}
+
 void PdfCache::updateSettings(Settings* settings) {
     if (settings) {
         setMaxSize(as_unsigned(settings->getPdfPageCacheSize()));
         setRefreshThreshold(settings->getPDFPageRerenderThreshold());
+        setNightMode(settings->isPdfNightMode());
     }
 }
 
@@ -138,6 +150,17 @@ void PdfCache::render(cairo_t* cr, size_t pdfPageNo, double zoom, double pageWid
         xoj::view::Mask buffer(cairo_get_target(cr), Range(0, 0, popplerPage->getWidth(), popplerPage->getHeight()),
                                renderZoom, CAIRO_CONTENT_COLOR_ALPHA);
         popplerPage->render(buffer.get());
+        // Invariant: Inverts rendered PDF RGB colors via CAIRO_OPERATOR_DIFFERENCE when night mode is active.
+        // Why: Enables dark-background PDF reading on OLED/night screens without altering the underlying PDF.
+        // Example: White background (1,1,1) -> black (0,0,0); black text (0,0,0) -> white (1,1,1).
+        if (this->nightMode) {
+            cairo_t* bufCr = buffer.get();
+            cairo_save(bufCr);
+            cairo_set_operator(bufCr, CAIRO_OPERATOR_DIFFERENCE);
+            cairo_set_source_rgb(bufCr, 1.0, 1.0, 1.0);
+            cairo_paint(bufCr);
+            cairo_restore(bufCr);
+        }
         if (this->maxSize == 0) {
             buffer.paintTo(cr);
             return;

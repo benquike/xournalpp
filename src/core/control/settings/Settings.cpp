@@ -74,6 +74,7 @@ void Settings::loadDefault() {
     this->showPairedPages = false;
     this->showPageShadow = true;
     this->presentationMode = false;
+    this->pdfNightMode = false;
 
     this->numColumns = 1;  // only one of these applies at a time
     this->numRows = 1;
@@ -505,6 +506,8 @@ void Settings::parseItem(xmlDocPtr doc, xmlNodePtr cur) {
         this->numPairsOffset = g_ascii_strtoll(reinterpret_cast<const char*>(value), nullptr, 10);
     } else if (xmlStrcmp(name, reinterpret_cast<const xmlChar*>("presentationMode")) == 0) {
         this->presentationMode = xmlStrcmp(value, reinterpret_cast<const xmlChar*>("true")) == 0;
+    } else if (xmlStrcmp(name, reinterpret_cast<const xmlChar*>("pdfNightMode")) == 0) {
+        this->pdfNightMode = xmlStrcmp(value, reinterpret_cast<const xmlChar*>("true")) == 0;
     } else if (xmlStrcmp(name, reinterpret_cast<const xmlChar*>("autoloadMostRecent")) == 0) {
         this->autoloadMostRecent = xmlStrcmp(value, reinterpret_cast<const xmlChar*>("true")) == 0;
     } else if (xmlStrcmp(name, reinterpret_cast<const xmlChar*>("autoloadPdfXoj")) == 0) {
@@ -1078,6 +1081,7 @@ void Settings::save() {
     xmlNode = saveProperty("emptyLastPageAppend", emptyLastPageAppendToString(this->emptyLastPageAppend), root);
     ATTACH_COMMENT("The icon theme, allowed values are \"disabled\", \"onDrawOfLastPage\", and \"onScrollOfLastPage\"");
     SAVE_BOOL_PROP(presentationMode);
+    SAVE_BOOL_PROP(pdfNightMode);
 
     auto defaultViewModeAttributes = viewModeToSettingsString(viewModes.at(PresetViewModeIds::VIEW_MODE_DEFAULT));
     auto fullscreenViewModeAttributes = viewModeToSettingsString(viewModes.at(PresetViewModeIds::VIEW_MODE_FULLSCREEN));
@@ -1863,6 +1867,16 @@ void Settings::setPresentationMode(bool presentationMode) {
 auto Settings::isPresentationMode() const -> bool {
     return this->activeViewMode == PresetViewModeIds::VIEW_MODE_PRESENTATION;
 }
+
+void Settings::setPdfNightMode(bool enabled) {
+    if (this->pdfNightMode == enabled) {
+        return;
+    }
+    this->pdfNightMode = enabled;
+    save();
+}
+
+auto Settings::isPdfNightMode() const -> bool { return this->pdfNightMode; }
 
 void Settings::setPressureSensitivity(gboolean presureSensitivity) {
     if (this->pressureSensitivity == presureSensitivity) {

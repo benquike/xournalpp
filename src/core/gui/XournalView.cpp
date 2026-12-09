@@ -549,6 +549,12 @@ void XournalView::recreatePdfCache() {
     doc->unlock_shared();
 }
 
+void XournalView::rerenderPages() {
+    for (auto& page: this->viewPages) {
+        page->rerenderPage();
+    }
+}
+
 /**
  * @return Helper class for Touch specific fixes
  */

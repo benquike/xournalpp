@@ -127,6 +127,7 @@ public:
      * Recreate the PDF cache, for example after the underlying PDF file has changed
      */
     void recreatePdfCache();
+    void rerenderPages();
 
     /**
      * A pen action was detected now, therefore ignore touch events

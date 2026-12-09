@@ -1052,6 +1052,18 @@ void Control::setViewFullscreenMode(bool enabled) {
     }
 }
 
+void Control::setPdfNightMode(bool enabled) {
+    settings->setPdfNightMode(enabled);
+    // Invariant: Rebuilds PDF page caches and forces visible pages to rerender with updated night mode.
+    // Why: Both PdfCache and PageView hold rendered pixel buffers that must be invalidated when colors invert.
+    // Example: setPdfNightMode(true) -> recreatePdfCache() + forceUpdatePanes()
+    if (!win || !win->getXournal()) {
+        return;
+    }
+    win->getXournal()->recreatePdfCache();
+    win->getXournal()->rerenderPages();
+}
+
 void Control::setViewPresentationMode(bool enabled) {
     if (enabled) {
         this->loadViewMode(VIEW_MODE_PRESENTATION);

@@ -194,6 +194,10 @@
      <attribute name="action">win.fullscreen</attribute>
      <attribute name="accel">F11</attribute>
     </item>
+    <item>
+     <attribute name="label" translatable="yes">PDF _Night Mode</attribute>
+     <attribute name="action">win.pdf-night-mode</attribute>
+    </item>
    </section>
    <section>
     <item>
