@@ -254,7 +254,8 @@ Flatpak-related packaging issues should be reported there.
 
 ### Android
 
-Android is supported by Xournal++ Mobile. It can be downloaded [from F-Droid](https://f-droid.org/en/packages/online.xournal.mobile/) or you can [build](#building-the-mobile-app) it.
+- **Native C++ / GTK4 App**: Native Android package built with GTK4 and the Android NDK. See [AndroidBuild.md](readme/AndroidBuild.md).
+- **Xournal++ Mobile**: The Flutter-based client can be downloaded [from F-Droid](https://f-droid.org/en/packages/online.xournal.mobile/) or you can [build](#building-the-mobile-app) it.
 
 
 ### iOS
@@ -300,12 +301,13 @@ And for those who type it out, don't forget to type the hyphen (`-`) between `--
 
 ## Building
 
-We support building on three operating systems:
+We support building on multiple platforms:
 
 - [Linux](readme/LinuxBuild.md)
 - [macOS](readme/MacBuild.md)
 - [Windows](readme/WindowsBuild.md)
 - [Windows on ARM (not officially supported)](readme/WindowsBuildArm.md)
+- [Android (Native GTK4)](readme/AndroidBuild.md)
 
 
 ## File format

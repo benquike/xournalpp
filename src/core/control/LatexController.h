@@ -19,7 +19,7 @@
 
 #include <gio/gio.h>  // for GAsyncResult, GCancellable
 #include <gtk/gtk.h>  // for GtkTextBuffer
-#include <poppler.h>  // for GObject
+#include <glib-object.h>  // for GObject
 
 #include "control/latex/LatexGenerator.h"  // for LatexGenerator
 #include "gui/dialog/AbstractLatexDialog.h"

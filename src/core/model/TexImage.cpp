@@ -3,8 +3,10 @@
 #include <memory>
 #include <utility>  // for move
 
-#include <poppler-document.h>  // for poppler_document_ge...
+#if ENABLE_POPPLER
+#include <poppler-document.h>  // for poppler_document_get_n_pages, poppler_document_get_page
 #include <poppler-page.h>      // for poppler_page_get_size
+#endif
 
 #include "model/Element.h"                        // for Element, ELEMENT_TE...
 #include "util/Rectangle.h"                       // for Rectangle
@@ -42,6 +44,7 @@ auto TexImage::cloneTexImage() const -> std::unique_ptr<TexImage> {
 auto TexImage::clone() const -> ElementPtr { return cloneTexImage(); }
 
 auto TexImage::getNativeSize() const -> xoj::util::Size<double> {
+#if ENABLE_POPPLER
     if (pdf) {
         if (poppler_document_get_n_pages(pdf.get()) < 1) {
             g_warning("Got latex PDF without pages!: %s", this->getText().c_str());
@@ -54,6 +57,7 @@ auto TexImage::getNativeSize() const -> xoj::util::Size<double> {
         poppler_page_get_size(page, &res.width, &res.height);
         return res;
     }
+#endif
     if (image) {
         return xoj::util::Size<double>(cairo_image_surface_get_width(image.get()),
                                        cairo_image_surface_get_height(image.get()));
@@ -91,6 +95,7 @@ auto TexImage::loadData(std::string&& bytes, GError** err) -> bool {
 
     const std::string type = binaryData.substr(1, 3);
     if (type == "PDF") {
+#if ENABLE_POPPLER
         // Note: binaryData must not be modified while pdf is live.
         auto* bytes = g_bytes_new_with_free_func(this->binaryData.data(), this->binaryData.size(), nullptr, nullptr);
         this->pdf.reset(poppler_document_new_from_bytes(bytes, nullptr, err), xoj::util::adopt);
@@ -99,6 +104,13 @@ auto TexImage::loadData(std::string&& bytes, GError** err) -> bool {
         if (!pdf.get() || poppler_document_get_n_pages(this->pdf.get()) < 1) {
             return false;
         }
+#else
+        // Invariant: Poppler is disabled at compile time when ENABLE_POPPLER=OFF (e.g. mobile/Android).
+        // Why: PDF parsing is unavailable without poppler; fail cleanly to avoid invalid state.
+        // Example: loadData() returns false for PDF tex formula when compiled without Poppler.
+        (void)err;
+        return false;
+#endif
     } else if (type == "PNG") {
         this->image.reset(cairo_image_surface_create_from_png_stream(
                                   reinterpret_cast<cairo_read_func_t>(&cairoReadFunction), this),

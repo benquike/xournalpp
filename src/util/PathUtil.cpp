@@ -530,6 +530,16 @@ void Util::safeReplaceExtension(fs::path& p, const char* newExtension) {
 }
 
 auto Util::getDataPath() -> fs::path {
+#if defined(__ANDROID__)
+    // Invariant: On Android, shared asset files are unpacked to XDG_DATA_DIRS (<filesDir>/share).
+    // Why: Android apps execute from /system/bin/app_process and lack standard FHS /usr/share paths.
+    // Example: Returns "/data/user/0/com.github.xournalpp.xournalpp/files/share/xournalpp".
+    const gchar* const* dataDirs = g_get_system_data_dirs();
+    if (dataDirs != nullptr && dataDirs[0] != nullptr) {
+        auto p = GFilename(dataDirs[0]).toPath();
+        return (p.has_value() && !p->empty()) ? (*p / PROJECT_NAME) : fs::path{};
+    }
+#endif
 #if defined(__APPLE__)
     fs::path p = getExePath().parent_path();
     if (fs::exists(p / "Resources")) {

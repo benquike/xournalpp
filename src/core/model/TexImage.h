@@ -16,7 +16,13 @@
 
 #include <cairo.h>    // for cairo_surface_t, cairo_status_t
 #include <glib.h>     // for GError
+#include "config-features.h"
+
+#if ENABLE_POPPLER
 #include <poppler.h>  // for PopplerDocument
+#else
+typedef struct _PopplerDocument PopplerDocument;
+#endif
 
 #include "util/raii/CairoWrappers.h"
 #include "util/raii/GObjectSPtr.h"  // for GObjectSPtr

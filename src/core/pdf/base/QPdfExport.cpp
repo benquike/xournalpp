@@ -15,8 +15,11 @@
 #include <qpdf/QPDFPageObjectHelper.hh>
 #include <qpdf/QPDFWriter.hh>
 
-#include "model/Document.h"   // for Document
-#include "util/Assert.h"      // for xoj_assert
+#include "model/Document.h"    // for Document
+#include "model/Layer.h"       // for Layer
+#include "model/PdfComment.h"  // for PdfComment
+#include "model/XojPage.h"     // for XojPage
+#include "util/Assert.h"       // for xoj_assert
 #include "util/Util.h"        // for npos
 #include "util/i18n.h"        // for _
 #include "util/safe_casts.h"  // for strict_cast
@@ -82,6 +85,111 @@ static void reorderBackgrounds(QPDF& background, const std::vector<HybridPdfExpo
                              [](auto&& a) { return a.pdfBackgroundPageNumber != npos; }));
 }
 
+// Invariant: Constructs a standard PDF /Subtype /Text annotation for a PdfComment element.
+// Why: Conforms to PDF ISO 32000-1 sticky note specification for interoperability.
+// Example: Creates /Type /Annot /Subtype /Text /Contents (Hello) /T (Author) in /Annots
+static void exportCommentElement(QPDF& background, const Element* elem, double pageHeight,
+                                 const std::string& modDate, QPDFObjectHandle& annots) {
+    if (!elem || elem->getType() != ELEMENT_COMMENT) {
+        return;
+    }
+    const auto* comment = dynamic_cast<const PdfComment*>(elem);
+    if (!comment) {
+        return;
+    }
+
+    const auto& bbox = comment->getBoundingBox();
+    const double x1 = bbox.x;
+    const double x2 = bbox.x + bbox.width;
+    const double y1 = pageHeight - (bbox.y + bbox.height);
+    const double y2 = pageHeight - bbox.y;
+
+    auto rectArray = QPDFObjectHandle::newArray({
+            QPDFObjectHandle::newReal(x1),
+            QPDFObjectHandle::newReal(y1),
+            QPDFObjectHandle::newReal(x2),
+            QPDFObjectHandle::newReal(y2),
+    });
+
+    auto annot = QPDFObjectHandle::newDictionary();
+    annot.replaceKey("/Type", QPDFObjectHandle::newName("/Annot"));
+    annot.replaceKey("/Subtype", QPDFObjectHandle::newName("/Text"));
+    annot.replaceKey("/Rect", rectArray);
+    annot.replaceKey("/Contents", QPDFObjectHandle::newUnicodeString(comment->getText()));
+
+    if (!comment->getAuthor().empty()) {
+        annot.replaceKey("/T", QPDFObjectHandle::newUnicodeString(comment->getAuthor()));
+    }
+
+    if (!modDate.empty()) {
+        annot.replaceKey("/M", QPDFObjectHandle::newString(modDate));
+    }
+
+    Color c = comment->getColor();
+    const double r = static_cast<double>(c.red) / 255.0;
+    const double g = static_cast<double>(c.green) / 255.0;
+    const double b = static_cast<double>(c.blue) / 255.0;
+    annot.replaceKey("/C", QPDFObjectHandle::newArray({
+                                   QPDFObjectHandle::newReal(r),
+                                   QPDFObjectHandle::newReal(g),
+                                   QPDFObjectHandle::newReal(b),
+                           }));
+
+    annot.replaceKey("/Name", QPDFObjectHandle::newName("/Comment"));
+    annot.replaceKey("/F", QPDFObjectHandle::newInteger(4));  // Print flag
+    annot.replaceKey("/Open", QPDFObjectHandle::newBool(false));
+
+    annots.appendItem(background.makeIndirectObject(annot));
+}
+
+static void exportLayerComments(QPDF& background, Layer* layer, double pageHeight,
+                                const std::string& modDate, QPDFObjectHandle& annots) {
+    if (!layer) {
+        return;
+    }
+    for (const auto& elem: layer->getElements()) {
+        exportCommentElement(background, elem.get(), pageHeight, modDate, annots);
+    }
+}
+
+static void exportPageComments(QPDF& background, PageRef docPage,
+                               QPDFObjectHandle pageObj, const std::string& modDate) {
+    if (!docPage) {
+        return;
+    }
+
+    QPDFObjectHandle annots = pageObj.getKey("/Annots");
+    if (annots.isNull() || !annots.isArray()) {
+        annots = QPDFObjectHandle::newArray();
+        pageObj.replaceKey("/Annots", annots);
+    }
+
+    const double pageHeight = docPage->getHeight();
+    for (Layer* layer: docPage->getLayers()) {
+        exportLayerComments(background, layer, pageHeight, modDate, annots);
+    }
+}
+
+// Invariant: Export PdfComment sticky notes as standard native PDF text annotations (/Subtype /Text)
+// Why: Standard PDF viewers (Adobe Acrobat, Preview, Okular, Chrome) natively display and list sticky note comments
+// Example: Creates /Type /Annot /Subtype /Text /Contents (...) /T (Author) in page /Annots array
+static void exportCommentsToPdf(QPDF& background, const Document* doc,
+                                const std::vector<HybridPdfExport::OutputPageInfo>& outputPageInfos,
+                                const std::string& modDate) {
+    if (doc == nullptr) {
+        return;
+    }
+
+    auto finalPages = QPDFPageDocumentHelper(background).getAllPages();
+    const size_t pageLimit = std::min(outputPageInfos.size(), finalPages.size());
+    for (size_t n = 0; n < pageLimit; ++n) {
+        const size_t docPageNum = outputPageInfos[n].docPageNumber;
+        const bool isValidPage = (docPageNum != npos && docPageNum < doc->getPageCount());
+        PageRef docPage = isValidPage ? doc->getPage(docPageNum) : nullptr;
+        exportPageComments(background, docPage, finalPages[n].getObjectHandle(), modDate);
+    }
+}
+
 bool QPdfExport::overlayAndSave(const fs::path& saveDestination, std::stringstream& overlaystream,
                                 const std::vector<OutputPageInfo>& outputPageInfos) {
     try {
@@ -105,7 +213,7 @@ bool QPdfExport::overlayAndSave(const fs::path& saveDestination, std::stringstre
 
         auto outputPages = QPDFPageDocumentHelper(background).getAllPages();
         for (size_t n = 0, overlayPagesConsumed = 0; n < outputPageInfos.size(); n++) {
-            auto [hasOverlay, bgIndex] = outputPageInfos[n];
+            auto [hasOverlay, bgIndex, docPageNumber] = outputPageInfos[n];
             if (hasOverlay) {
                 if (bgIndex != npos) {
                     auto page = QPDFPageObjectHelper(background.getAllPages()[n]);
@@ -164,8 +272,11 @@ bool QPdfExport::overlayAndSave(const fs::path& saveDestination, std::stringstre
             info.replaceKey(key, str);
         };
 
+        const std::string modDate = createPDFDateStringForNow();
         replaceKey("/Producer", (std::string(PROJECT_STRING) + " + QPDF " + QPDF_VERSION));
-        replaceKey("/ModDate", createPDFDateStringForNow());
+        replaceKey("/ModDate", modDate);
+
+        exportCommentsToPdf(background, this->doc, outputPageInfos, modDate);
 
         QPDFWriter writer(background, char_cast(saveDestination.u8string().data()));  // is UTF8 ok?
         writer.write();

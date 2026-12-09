@@ -40,54 +40,60 @@ add_subdirectory(core)
 # xournalpp-wrapper: catches crashes
 ##############################
 
-# The crash dialog's ui file is stored as gresource to make sure the wrapper is standalone
-find_program(GLIB_COMPILE_RESOURCES NAMES glib-compile-resources REQUIRED)
+if (NOT ANDROID)
+  # The crash dialog's ui file is stored as gresource to make sure the wrapper is standalone
+  find_program(GLIB_COMPILE_RESOURCES NAMES glib-compile-resources REQUIRED)
 
-set(XOURNAL_WRAPPER_GRESOURCE_C   xournalpp-wrapper.gresource.c)
-set(XOURNAL_WRAPPER_GRESOURCE_XML exe/xournalpp-wrapper.gresource.xml)
+  set(XOURNAL_WRAPPER_GRESOURCE_C   xournalpp-wrapper.gresource.c)
+  set(XOURNAL_WRAPPER_GRESOURCE_XML exe/xournalpp-wrapper.gresource.xml)
 
-add_custom_command(
-    OUTPUT ${XOURNAL_WRAPPER_GRESOURCE_C}
-    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
-    COMMAND ${GLIB_COMPILE_RESOURCES}
-    ARGS
-        --generate-source
-        --sourcedir=${CMAKE_SOURCE_DIR}
-        --target=${CMAKE_CURRENT_BINARY_DIR}/${XOURNAL_WRAPPER_GRESOURCE_C}
-        ${XOURNAL_WRAPPER_GRESOURCE_XML}
-    VERBATIM
-    MAIN_DEPENDENCY ${XOURNAL_WRAPPER_GRESOURCE_XML}
-    DEPENDS
-        ${CMAKE_SOURCE_DIR}/ui/crashDialog.glade
-)
+  add_custom_command(
+      OUTPUT ${XOURNAL_WRAPPER_GRESOURCE_C}
+      WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+      COMMAND ${GLIB_COMPILE_RESOURCES}
+      ARGS
+          --generate-source
+          --sourcedir=${CMAKE_SOURCE_DIR}
+          --target=${CMAKE_CURRENT_BINARY_DIR}/${XOURNAL_WRAPPER_GRESOURCE_C}
+          ${XOURNAL_WRAPPER_GRESOURCE_XML}
+      VERBATIM
+      MAIN_DEPENDENCY ${XOURNAL_WRAPPER_GRESOURCE_XML}
+      DEPENDS
+          ${CMAKE_SOURCE_DIR}/ui/crashDialog.glade
+  )
 
-add_custom_target(
-    xournalpp-wrapper-resource
-    DEPENDS ${CMAKE_CURRENT_BINARY_DIR}/${XOURNAL_WRAPPER_GRESOURCE_C}
-)
+  add_custom_target(
+      xournalpp-wrapper-resource
+      DEPENDS ${CMAKE_CURRENT_BINARY_DIR}/${XOURNAL_WRAPPER_GRESOURCE_C}
+  )
 
-add_executable(xournalpp-wrapper exe/Xournalpp-wrapper.cpp ${CMAKE_CURRENT_BINARY_DIR}/${XOURNAL_WRAPPER_GRESOURCE_C})
-set_source_files_properties(
-    ${CMAKE_CURRENT_BINARY_DIR}/${XOURNAL_WRAPPER_GRESOURCE_C}
-    PROPERTIES GENERATED TRUE
-)
+  add_executable(xournalpp-wrapper exe/Xournalpp-wrapper.cpp ${CMAKE_CURRENT_BINARY_DIR}/${XOURNAL_WRAPPER_GRESOURCE_C})
+  set_source_files_properties(
+      ${CMAKE_CURRENT_BINARY_DIR}/${XOURNAL_WRAPPER_GRESOURCE_C}
+      PROPERTIES GENERATED TRUE
+  )
 
-add_dependencies(xournalpp-wrapper xournalpp-wrapper-resource)
-target_link_libraries(xournalpp-wrapper
-        PUBLIC xoj::defaults xoj::util xoj::external_modules)
-set_target_properties(xournalpp-wrapper PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}"
-        MACOSX_BUNDLE $<IF:$<PLATFORM_ID:Darwin>,TRUE,${CMAKE_MACOSX_BUNDLE}>
-        WIN32_EXECUTABLE $<IF:$<PLATFORM_ID:Windows>,TRUE,${CMAKE_WIN32_EXECUTABLE}>
-        )
-target_include_directories(xournalpp-wrapper PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
+  add_dependencies(xournalpp-wrapper xournalpp-wrapper-resource)
+  target_link_libraries(xournalpp-wrapper
+          PUBLIC xoj::defaults xoj::util xoj::external_modules)
+  set_target_properties(xournalpp-wrapper PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}"
+          MACOSX_BUNDLE $<IF:$<PLATFORM_ID:Darwin>,TRUE,${CMAKE_MACOSX_BUNDLE}>
+          WIN32_EXECUTABLE $<IF:$<PLATFORM_ID:Windows>,TRUE,${CMAKE_WIN32_EXECUTABLE}>
+          )
+  target_include_directories(xournalpp-wrapper PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
+endif ()
 
 
 ##############################
 # xournalpp main program
 ##############################
 
-add_executable(xournalpp exe/Xournalpp.cpp)
-target_link_libraries(xournalpp PRIVATE xoj::core xoj::util)
+if (ANDROID)
+  add_library(xournalpp SHARED exe/Xournalpp.cpp)
+else ()
+  add_executable(xournalpp exe/Xournalpp.cpp)
+endif ()
+target_link_libraries(xournalpp PRIVATE xoj::core xoj::util xoj::external_modules)
 set_target_properties(xournalpp PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}"
         MACOSX_BUNDLE $<IF:$<PLATFORM_ID:Darwin>,TRUE,${CMAKE_MACOSX_BUNDLE}>
         WIN32_EXECUTABLE $<IF:$<PLATFORM_ID:Windows>,TRUE,${CMAKE_WIN32_EXECUTABLE}>
@@ -166,13 +172,17 @@ endif ()
 # Until here
 ################################
 
-install(TARGETS xournalpp-wrapper
-        RUNTIME DESTINATION bin
-        COMPONENT xournalpp-wrapper
-        )
+if (NOT ANDROID)
+  install(TARGETS xournalpp-wrapper
+          RUNTIME DESTINATION bin
+          COMPONENT xournalpp-wrapper
+          )
+endif ()
 install(TARGETS xournalpp
         RUNTIME DESTINATION bin
         COMPONENT xournalpp
         )
 
-add_subdirectory(xoj-preview-extractor)
+if (ENABLE_THUMBNAILER)
+  add_subdirectory(xoj-preview-extractor)
+endif ()

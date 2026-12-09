@@ -138,6 +138,8 @@ endif()
 ##############################
 
 option(USE_GTK4 "Build with GTK4 instead of GTK3" OFF)
+option(ENABLE_POPPLER "Enable PDF support via poppler-glib" ON)
+option(ENABLE_THUMBNAILER "Build desktop thumbnailer" ON)
 
 set(pkg-module-spec "")
 list(APPEND pkg-module-spec "glib-2.0 >= 2.32.0")
@@ -146,14 +148,18 @@ if (USE_GTK4)
 else ()
   list(APPEND pkg-module-spec "gtk+-3.0 >= 3.18.9")
 endif ()
-list(APPEND pkg-module-spec "poppler-glib >= 0.41.0")
-if (APPLE)
-  list(APPEND pkg-module-spec "poppler-cpp >= 0.41.0")
-endif (APPLE)
+if (ENABLE_POPPLER)
+  list(APPEND pkg-module-spec "poppler-glib >= 0.41.0")
+  if (APPLE)
+    list(APPEND pkg-module-spec "poppler-cpp >= 0.41.0")
+  endif (APPLE)
+endif ()
 list(APPEND pkg-module-spec "gthread-2.0 >= 2.4.0")
 list(APPEND pkg-module-spec "libxml-2.0 >= 2.0.0")
 list(APPEND pkg-module-spec "libzip >= 1.0.1")
-list(APPEND pkg-module-spec "librsvg-2.0 >= 2.46")
+if (ENABLE_THUMBNAILER)
+  list(APPEND pkg-module-spec "librsvg-2.0 >= 2.46")
+endif ()
 
 # Profiling
 option (ENABLE_PROFILING "Link with gperftools" OFF)
@@ -279,6 +285,15 @@ if (TARGET X11::X11)
 endif ()
 
 add_library(external_modules INTERFACE)
+target_link_directories(external_modules INTERFACE
+        ${ExternalModules_LIBRARY_DIRS}
+        )
+if (ANDROID)
+    target_link_directories(external_modules INTERFACE
+            /tmp/gtk4_android_test/.pixiewood/root/lib/arm64-v8a
+            ${CMAKE_CURRENT_SOURCE_DIR}/android-deps/arm64-v8a/lib
+            )
+endif ()
 target_link_libraries(external_modules INTERFACE
         PkgConfig::ExternalModules
         $<$<TARGET_EXISTS:Lua::lua>:Lua::lua>

@@ -17,8 +17,6 @@
 #include <utility>  // for move
 
 #include <glib.h>              // for g_free, gpointer, guint
-#include <poppler-document.h>  // for poppler_document_get_n_p...
-#include <poppler-page.h>      // for poppler_page_get_size
 
 #include "AbstractLatexDialog.h"
 #include "config-features.h"

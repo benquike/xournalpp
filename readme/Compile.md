@@ -5,6 +5,7 @@ This file contains platform-independent instructions for compiling and developin
 - [LinuxBuild.md](./LinuxBuild.md)
 - [MacBuild.md](./MacBuild.md)
 - [WindowsBuild.md](./WindowsBuild.md)
+- [AndroidBuild.md](./AndroidBuild.md)
 
 ## Get sources
 

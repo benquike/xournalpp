@@ -48,6 +48,9 @@ doc/latex
 # Flatpak
 repo/
 flatpak-build/
+
+# Android cross-compilation prebuilts
+android-deps/
 .flatpak-builder/
 *.flatpak
 

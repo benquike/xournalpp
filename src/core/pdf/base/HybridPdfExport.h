@@ -15,6 +15,7 @@
 #include <sstream>
 
 #include "util/ElementRange.h"  // for PageRangeVector
+#include "util/Util.h"          // for npos
 
 #include "XojCairoPdfExport.h"  // for XojPdfExport
 #include "filesystem.h"         // for path
@@ -34,6 +35,7 @@ public:
     struct OutputPageInfo {
         bool hasOverlay;
         size_t pdfBackgroundPageNumber;
+        size_t docPageNumber = npos;
     };
     /// Occurrences of a given background page
     struct Occurrences {

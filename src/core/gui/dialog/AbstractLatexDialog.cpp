@@ -29,6 +29,7 @@ void AbstractLatexDialog::setCompilationStatus(bool isTexValid, bool isCompilati
 }
 
 void AbstractLatexDialog::setTempRender(PopplerDocument* pdf) {
+#if ENABLE_POPPLER
     if (poppler_document_get_n_pages(pdf) < 1) {
         return;
     }
@@ -38,6 +39,9 @@ void AbstractLatexDialog::setTempRender(PopplerDocument* pdf) {
 
     // Queue rendering the changed preview.
     gtk_widget_queue_draw(GTK_WIDGET(this->previewDrawingArea));
+#else
+    (void)pdf;
+#endif
 }
 
 void AbstractLatexDialog::setPreviewBackgroundColor(Color newColor) { this->previewBackgroundColor = newColor; }
@@ -45,6 +49,7 @@ void AbstractLatexDialog::setPreviewBackgroundColor(Color newColor) { this->prev
 void AbstractLatexDialog::previewDrawFunc(GtkDrawingArea*, cairo_t* cr, int width, int height,
                                           AbstractLatexDialog* self) {
 
+#if ENABLE_POPPLER
     // If we have nothing to render, do nothing!
     if (!self->previewPdfPage) {
         return;
@@ -64,7 +69,6 @@ void AbstractLatexDialog::previewDrawFunc(GtkDrawingArea*, cairo_t* cr, int widt
         poppler_page_render(self->previewPdfPage.get(), self->previewMask.get());
     }
 
-
     Util::cairo_set_source_rgbi(cr, self->previewBackgroundColor);
     cairo_paint(cr);
 
@@ -74,6 +78,12 @@ void AbstractLatexDialog::previewDrawFunc(GtkDrawingArea*, cairo_t* cr, int widt
     cairo_translate(cr, 0.5 * extraHorizontalSpace, 0.5 * extraVerticalSpace);
     cairo_scale(cr, zoom, zoom);
     self->previewMask.paintTo(cr);
+#else
+    (void)cr;
+    (void)self;
+    (void)width;
+    (void)height;
+#endif
 }
 
 void AbstractLatexDialog::populateStandardWidgetsFromBuilder(Builder& builder) {

@@ -4,7 +4,10 @@
 
 #include <cairo.h>    // for cairo_paint_with_alpha, cairo_scale
 #include <glib.h>     // for g_warning
+#include "config-features.h"
+#if ENABLE_POPPLER
 #include <poppler.h>  // for PopplerPage, PopplerDocument, g_clear_...
+#endif
 
 #include "model/TexImage.h"  // for TexImage
 #include "util/Matrix.h"     // for Matrix
@@ -24,6 +27,7 @@ void TexImageView::draw(const Context& ctx) const {
     cairo_set_operator(cr, CAIRO_OPERATOR_OVER);
     texImage->getTransformation().transformCairo(cr);
 
+#if ENABLE_POPPLER
     if (PopplerDocument* pdf = texImage->getPdf(); pdf != nullptr) {
         if (poppler_document_get_n_pages(pdf) < 1) {
             g_warning("Got latex PDF without pages!: %s", texImage->getText().c_str());
@@ -58,7 +62,14 @@ void TexImageView::draw(const Context& ctx) const {
         }
 
         g_clear_object(&page);
-    } else if (cairo_surface_t* img = texImage->getImage(); img != nullptr) {
+        // Invariant: PDF formula rendering was handled completely via poppler_page_render.
+        // Why: Do not fall through to raster PNG image drawing if PDF rendering has already succeeded.
+        // Example: Returns early after rendering TexImage page to cairo context.
+        return;
+    }
+#endif
+
+    if (cairo_surface_t* img = texImage->getImage(); img != nullptr) {
         cairo_set_source_surface(cr, img, 0, 0);
 
         // Make TeX images translucent when highlighting audio strokes as they can not have audio

@@ -12,7 +12,14 @@
 
 #include <memory>  // for unique_ptr
 
+#include "config-features.h"
+
+#if ENABLE_POPPLER
 #include <poppler.h>  // for PopplerDocument
+#else
+typedef struct _PopplerDocument PopplerDocument;
+typedef struct _PopplerPage PopplerPage;
+#endif
 
 #include "gui/Builder.h"              // for Builder
 #include "util/Color.h"               // for Color
