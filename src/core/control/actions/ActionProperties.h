@@ -331,6 +331,17 @@ struct ActionProperties<Action::PDF_SEPIA_MODE> {
 };
 
 template <>
+struct ActionProperties<Action::PDF_CONTRAST_MODE> {
+    using state_type = bool;
+    static state_type initialState(Control* ctrl) { return ctrl->getSettings()->isPdfContrastMode(); }
+    static void callback(GSimpleAction* ga, GVariant* p, Control* ctrl) {
+        g_simple_action_set_state(ga, p);
+        bool enabled = g_variant_get_boolean(p);
+        ctrl->setPdfContrastMode(enabled);
+    }
+};
+
+template <>
 struct ActionProperties<Action::READER_MODE> {
     using state_type = bool;
     static constexpr state_type initialState(Control*) { return false; }
@@ -339,6 +350,21 @@ struct ActionProperties<Action::READER_MODE> {
         bool enabled = g_variant_get_boolean(p);
         ctrl->setReaderMode(enabled);
     }
+};
+
+template <>
+struct ActionProperties<Action::TOGGLE_BOOKMARK> {
+    static void callback(GSimpleAction*, GVariant*, Control* ctrl) { ctrl->toggleBookmark(); }
+};
+
+template <>
+struct ActionProperties<Action::NEXT_BOOKMARK> {
+    static void callback(GSimpleAction*, GVariant*, Control* ctrl) { ctrl->gotoNextBookmark(); }
+};
+
+template <>
+struct ActionProperties<Action::EXPORT_ANNOTATIONS_MD> {
+    static void callback(GSimpleAction*, GVariant*, Control* ctrl) { ctrl->exportAnnotationsMarkdown(); }
 };
 
 template <>

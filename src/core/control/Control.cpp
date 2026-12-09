@@ -2,7 +2,8 @@
 
 #include <algorithm>  // for max
 #include <cstdlib>    // for size_t
-#include <exception>  // for exce...
+#include <exception>   // for exce...
+#include <fstream>     // for ofstream
 #include <functional>  // for bind
 #include <iterator>    // for end
 #include <memory>      // for make...
@@ -10,6 +11,8 @@
 #include <regex>       // for regex
 #include <string>      // for string
 #include <utility>     // for move
+
+#include <glib/gstdio.h>
 
 #include "control/AudioController.h"                             // for Audi...
 #include "control/ClipboardHandler.h"                            // for Clip...
@@ -38,6 +41,7 @@
 #include "control/settings/SettingsEnums.h"                      // for Button
 #include "control/settings/ViewModes.h"                          // for ViewM..
 #include "control/tools/TextEditor.h"                            // for Text...
+#include "control/xojfile/AnnotationsMarkdownExporter.h"
 #include "control/xojfile/LoadHandler.h"                         // for Load...
 #include "control/zoom/ZoomControl.h"                            // for Zoom...
 #include "gui/FloatingToolbox.h"                                 // for Floa...
@@ -1074,6 +1078,42 @@ void Control::setPdfSepiaMode(bool enabled) {
     }
     win->getXournal()->recreatePdfCache();
     win->getXournal()->rerenderPages();
+}
+
+void Control::setPdfContrastMode(bool enabled) {
+    settings->setPdfContrastMode(enabled);
+    // Invariant: Rebuilds PDF page caches and rerenders visible pages when contrast boost changes.
+    // Why: Cached buffers hold non-boosted or boosted pixels and must refresh immediately.
+    // Example: setPdfContrastMode(true) -> recreatePdfCache() + rerenderPages()
+    if (!win || !win->getXournal()) {
+        return;
+    }
+    win->getXournal()->recreatePdfCache();
+    win->getXournal()->rerenderPages();
+}
+
+void Control::toggleBookmark() {
+    const size_t currentPage = getCurrentPageNo();
+    if (currentPage == npos || currentPage >= doc->getPageCount()) {
+        return;
+    }
+    PageRef page = doc->getPage(currentPage);
+    page->setBookmarked(!page->isBookmarked());
+}
+
+void Control::gotoNextBookmark() {
+    const size_t count = doc->getPageCount();
+    if (count == 0) {
+        return;
+    }
+    const size_t start = getCurrentPageNo() == npos ? 0 : (getCurrentPageNo() + 1) % count;
+    for (size_t offset = 0; offset < count; ++offset) {
+        const size_t idx = (start + offset) % count;
+        if (doc->getPage(idx)->isBookmarked()) {
+            this->scrollHandler->scrollToPage(idx);
+            return;
+        }
+    }
 }
 
 void Control::setReaderMode(bool enabled) {
@@ -2232,6 +2272,71 @@ void Control::exportAs() {
                         });
             });
     popup.show(this->getGtkWindow());
+}
+
+static void writeMarkdownToFileOrUri(GtkWindow* parentWin, fs::path const& dest, std::string const& md) {
+    // Invariant: Routes Android content:// URIs through a temporary file before GOutputStream copy.
+    // Why: std::ofstream cannot write directly to Android Storage Access Framework URIs.
+    // Example: writeMarkdownToFileOrUri(win, "content://.../notes.md", md)
+    if (Util::isContentUri(dest)) {
+        gchar* tmpName = nullptr;
+        GError* err = nullptr;
+        const gint fd = g_file_open_tmp("xoj_md_XXXXXX.md", &tmpName, &err);
+        xoj::util::OwnedCString ownedTmp = xoj::util::OwnedCString::assumeOwnership(tmpName);
+        if (fd < 0) {
+            XojMsgBox::showErrorToUser(parentWin, err ? err->message : "Failed to create temporary file");
+            g_clear_error(&err);
+            return;
+        }
+        g_close(fd, nullptr);
+        const fs::path tmpPath = Util::fromGFilename(ownedTmp.get());
+        {
+            std::ofstream out(tmpPath, std::ios::binary | std::ios::trunc);
+            out.write(md.data(), static_cast<std::streamsize>(md.size()));
+        }
+        std::string copyErr;
+        if (!Util::copyFileToGFile(tmpPath, Util::toGFile(dest).get(), copyErr)) {
+            XojMsgBox::showErrorToUser(parentWin, copyErr);
+        }
+        std::error_code ec;
+        fs::remove(tmpPath, ec);
+        return;
+    }
+
+    std::ofstream out(dest, std::ios::binary | std::ios::trunc);
+    if (!out.is_open()) {
+        XojMsgBox::showErrorToUser(parentWin, _("Failed to write Markdown export file."));
+        return;
+    }
+    out.write(md.data(), static_cast<std::streamsize>(md.size()));
+}
+
+void Control::exportAnnotationsMarkdown() {
+    fs::path suggestedPath = this->doc->getFilepath();
+    if (suggestedPath.empty()) {
+        suggestedPath = settings->getLastSavePath() / "annotations.md";
+    } else {
+        Util::clearExtensions(suggestedPath);
+        suggestedPath += ".md";
+    }
+
+    auto callback = [ctrl = this](std::optional<fs::path> file) {
+        if (!file.has_value()) {
+            return;
+        }
+        if (file->extension() != ".md") {
+            *file += ".md";
+        }
+        ctrl->doc->lock_shared();
+        const std::string md = xoj::AnnotationsMarkdownExporter::exportToMarkdown(*ctrl->doc);
+        ctrl->doc->unlock_shared();
+        writeMarkdownToFileOrUri(ctrl->getGtkWindow(), *file, md);
+    };
+
+    auto popup = xoj::popup::PopupWindowWrapper<xoj::SaveExportDialog>(
+            this->settings, std::move(suggestedPath), _("Export Annotations as Markdown"), _("Export"),
+            std::move(callback));
+    popup.showNative(this->getGtkWindow());
 }
 
 void Control::save(std::function<void(bool)> callback) { saveImpl(false, std::move(callback)); }

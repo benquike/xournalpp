@@ -116,6 +116,7 @@ public:
     void print();
     void exportAsPdf();
     void exportAs();
+    void exportAnnotationsMarkdown();
     void quit(bool allowCancel = true);
 
     /**
@@ -186,7 +187,10 @@ public:
     void setViewPresentationMode(bool enabled);
     void setPdfNightMode(bool enabled);
     void setPdfSepiaMode(bool enabled);
+    void setPdfContrastMode(bool enabled);
     void setReaderMode(bool enabled);
+    void toggleBookmark();
+    void gotoNextBookmark();
     void setPairsOffset(int numOffset);
     void setViewColumns(int numColumns);
     void setViewRows(int numRows);

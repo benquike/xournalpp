@@ -263,6 +263,9 @@ public:
     void setPdfSepiaMode(bool enabled);
     bool isPdfSepiaMode() const;
 
+    void setPdfContrastMode(bool enabled);
+    bool isPdfContrastMode() const;
+
     void setPairsOffset(int numOffset);
     int getPairsOffset() const;
 
@@ -869,6 +872,7 @@ private:
     bool presentationMode{};
     bool pdfNightMode{};
     bool pdfSepiaMode{};
+    bool pdfContrastMode{};
 
     /**
      *  Offsets first page ( to align pairing )

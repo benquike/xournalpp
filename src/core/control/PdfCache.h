@@ -61,6 +61,7 @@ public:
 
     void setNightMode(bool enabled);
     void setSepiaMode(bool enabled);
+    void setContrastMode(bool enabled);
 
     void updateSettings(Settings* settings);
 
@@ -93,6 +94,7 @@ private:
     decltype(data)::size_type maxSize = 0;
     bool nightMode = false;
     bool sepiaMode = false;
+    bool contrastMode = false;
 
     double zoomRefreshThreshold;
 };

@@ -67,6 +67,37 @@ void PdfCache::setNightMode(bool enabled) {
     this->data.clear();
 }
 
+static void darkenContrastRow(unsigned char* row, int width) {
+    for (int x = 0; x < width * 4; x += 4) {
+        for (int c = 0; c < 3; ++c) {
+            const int val = row[x + c];
+            const int boosted = (val * val) / 255;
+            row[x + c] = static_cast<unsigned char>(val < 235 ? boosted : val);
+        }
+    }
+}
+
+// Invariant: Darkens faint midtone pixels in an image surface while preserving near-white paper.
+// Why: Improves readability of faint scanned PDFs on mobile and e-ink screens.
+// Example: applyContrastBoost(surface) -> pixel 180 becomes 127, pixel 245 stays 245.
+static void applyContrastBoost(cairo_surface_t* surface) {
+    if (!surface || cairo_surface_get_type(surface) != CAIRO_SURFACE_TYPE_IMAGE) {
+        return;
+    }
+    cairo_surface_flush(surface);
+    const int width = cairo_image_surface_get_width(surface);
+    const int height = cairo_image_surface_get_height(surface);
+    const int stride = cairo_image_surface_get_stride(surface);
+    unsigned char* data = cairo_image_surface_get_data(surface);
+    if (!data) {
+        return;
+    }
+    for (int y = 0; y < height; ++y) {
+        darkenContrastRow(data + y * stride, width);
+    }
+    cairo_surface_mark_dirty(surface);
+}
+
 void PdfCache::setSepiaMode(bool enabled) {
     // Invariant: Clears cached page buffers whenever PDF sepia mode flips.
     // Why: Cached buffers must be re-rendered to apply or remove warm paper tinting.
@@ -78,12 +109,24 @@ void PdfCache::setSepiaMode(bool enabled) {
     this->data.clear();
 }
 
+void PdfCache::setContrastMode(bool enabled) {
+    // Invariant: Clears cached page buffers whenever PDF contrast boost flips.
+    // Why: Cached buffers hold non-boosted or boosted pixels and must refresh immediately.
+    // Example: setContrastMode(true) -> data.clear()
+    if (this->contrastMode == enabled) {
+        return;
+    }
+    this->contrastMode = enabled;
+    this->data.clear();
+}
+
 void PdfCache::updateSettings(Settings* settings) {
     if (settings) {
         setMaxSize(as_unsigned(settings->getPdfPageCacheSize()));
         setRefreshThreshold(settings->getPDFPageRerenderThreshold());
         setNightMode(settings->isPdfNightMode());
         setSepiaMode(settings->isPdfSepiaMode());
+        setContrastMode(settings->isPdfContrastMode());
     }
 }
 
@@ -162,6 +205,9 @@ void PdfCache::render(cairo_t* cr, size_t pdfPageNo, double zoom, double pageWid
         xoj::view::Mask buffer(cairo_get_target(cr), Range(0, 0, popplerPage->getWidth(), popplerPage->getHeight()),
                                renderZoom, CAIRO_CONTENT_COLOR_ALPHA);
         popplerPage->render(buffer.get());
+        if (this->contrastMode) {
+            applyContrastBoost(cairo_get_target(buffer.get()));
+        }
         // Invariant: Inverts rendered PDF RGB colors via CAIRO_OPERATOR_DIFFERENCE when night mode is active.
         // Why: Enables dark-background PDF reading on OLED/night screens without altering the underlying PDF.
         // Example: White background (1,1,1) -> black (0,0,0); black text (0,0,0) -> white (1,1,1).

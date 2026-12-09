@@ -42,10 +42,15 @@ TEST(AnnotationsMarkdownExporterTest, exportsTextAndCommentsOmittingEmptyPages) 
     auto page2 = std::make_shared<XojPage>(600.0, 800.0);
     doc.addPage(page2);
 
+    auto page3 = std::make_shared<XojPage>(600.0, 800.0);
+    page3->setBookmarked(true);
+    doc.addPage(page3);
+
     const std::string md = xoj::AnnotationsMarkdownExporter::exportToMarkdown(doc);
     EXPECT_NE(md.find("# book.xopp"), std::string::npos);
     EXPECT_NE(md.find("## Page 1"), std::string::npos);
     EXPECT_NE(md.find("- **Note:** Key definition"), std::string::npos);
     EXPECT_NE(md.find("- **Comment:** Review before exam"), std::string::npos);
     EXPECT_EQ(md.find("## Page 2"), std::string::npos);
+    EXPECT_NE(md.find("## Page 3 [Bookmarked]"), std::string::npos);
 }

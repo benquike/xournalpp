@@ -42,14 +42,15 @@ auto collectPageMarkdown(ConstPageRef page, size_t pageIndex) -> std::string {
         }
     }
     std::string content = body.str();
-    // Invariant: Omits pages with no text or comment annotations from the Markdown summary.
-    // Why: Avoids cluttering exported study notes with empty page headings.
-    // Example: Page 3 with no notes -> ""
-    if (content.empty()) {
+    const bool bookmarked = page->isBookmarked();
+    // Invariant: Omits unbookmarked pages with no text or comment annotations from the Markdown summary.
+    // Why: Preserves bookmarked pages while avoiding cluttering exported study notes with blank pages.
+    // Example: Page 3 unbookmarked with no notes -> ""
+    if (content.empty() && !bookmarked) {
         return {};
     }
     std::ostringstream pageOut;
-    pageOut << "\n## Page " << (pageIndex + 1) << "\n\n" << content;
+    pageOut << "\n## Page " << (pageIndex + 1) << (bookmarked ? " [Bookmarked]" : "") << "\n\n" << content;
     return pageOut.str();
 }
 }  // namespace

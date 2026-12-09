@@ -62,6 +62,9 @@ public:
     void setBackgroundColor(Color color);
     Color getBackgroundColor() const;
 
+    void setBookmarked(bool bookmarked);
+    bool isBookmarked() const;
+
     std::vector<Layer*>& getLayers();
     xoj::util::PointerContainerView<std::vector<Layer*>> getLayersView() const;
 
@@ -128,6 +131,7 @@ private:
      * Background visible
      */
     bool backgroundVisible = true;
+    bool bookmarked = false;
 
     /**
      * Background name

@@ -76,6 +76,7 @@ void Settings::loadDefault() {
     this->presentationMode = false;
     this->pdfNightMode = false;
     this->pdfSepiaMode = false;
+    this->pdfContrastMode = false;
 
     this->numColumns = 1;  // only one of these applies at a time
     this->numRows = 1;
@@ -511,6 +512,8 @@ void Settings::parseItem(xmlDocPtr doc, xmlNodePtr cur) {
         this->pdfNightMode = xmlStrcmp(value, reinterpret_cast<const xmlChar*>("true")) == 0;
     } else if (xmlStrcmp(name, reinterpret_cast<const xmlChar*>("pdfSepiaMode")) == 0) {
         this->pdfSepiaMode = xmlStrcmp(value, reinterpret_cast<const xmlChar*>("true")) == 0;
+    } else if (xmlStrcmp(name, reinterpret_cast<const xmlChar*>("pdfContrastMode")) == 0) {
+        this->pdfContrastMode = xmlStrcmp(value, reinterpret_cast<const xmlChar*>("true")) == 0;
     } else if (xmlStrcmp(name, reinterpret_cast<const xmlChar*>("autoloadMostRecent")) == 0) {
         this->autoloadMostRecent = xmlStrcmp(value, reinterpret_cast<const xmlChar*>("true")) == 0;
     } else if (xmlStrcmp(name, reinterpret_cast<const xmlChar*>("autoloadPdfXoj")) == 0) {
@@ -1086,6 +1089,7 @@ void Settings::save() {
     SAVE_BOOL_PROP(presentationMode);
     SAVE_BOOL_PROP(pdfNightMode);
     SAVE_BOOL_PROP(pdfSepiaMode);
+    SAVE_BOOL_PROP(pdfContrastMode);
 
     auto defaultViewModeAttributes = viewModeToSettingsString(viewModes.at(PresetViewModeIds::VIEW_MODE_DEFAULT));
     auto fullscreenViewModeAttributes = viewModeToSettingsString(viewModes.at(PresetViewModeIds::VIEW_MODE_FULLSCREEN));
@@ -1891,6 +1895,16 @@ void Settings::setPdfSepiaMode(bool enabled) {
 }
 
 auto Settings::isPdfSepiaMode() const -> bool { return this->pdfSepiaMode; }
+
+void Settings::setPdfContrastMode(bool enabled) {
+    if (this->pdfContrastMode == enabled) {
+        return;
+    }
+    this->pdfContrastMode = enabled;
+    save();
+}
+
+auto Settings::isPdfContrastMode() const -> bool { return this->pdfContrastMode; }
 
 void Settings::setPressureSensitivity(gboolean presureSensitivity) {
     if (this->pressureSensitivity == presureSensitivity) {

@@ -43,6 +43,10 @@
      <attribute name="action">win.export-as</attribute>
      <attribute name="accel">&lt;Ctrl&gt;e</attribute>
     </item>
+    <item>
+     <attribute name="label" translatable="yes">Export Annotations as _Markdown</attribute>
+     <attribute name="action">win.export-annotations-md</attribute>
+    </item>
    </section>
    <section>
     <item>
@@ -203,8 +207,20 @@
      <attribute name="action">win.pdf-sepia-mode</attribute>
     </item>
     <item>
+     <attribute name="label" translatable="yes">PDF _Contrast Boost</attribute>
+     <attribute name="action">win.pdf-contrast-mode</attribute>
+    </item>
+    <item>
      <attribute name="label" translatable="yes">_Reader Mode</attribute>
      <attribute name="action">win.reader-mode</attribute>
+    </item>
+    <item>
+     <attribute name="label" translatable="yes">Toggle _Bookmark</attribute>
+     <attribute name="action">win.toggle-bookmark</attribute>
+    </item>
+    <item>
+     <attribute name="label" translatable="yes">Next Boo_kmark</attribute>
+     <attribute name="action">win.next-bookmark</attribute>
     </item>
    </section>
    <section>

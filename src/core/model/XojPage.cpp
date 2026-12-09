@@ -124,6 +124,10 @@ void XojPage::setBackgroundColor(Color color) { this->backgroundColor = color; }
 
 auto XojPage::getBackgroundColor() const -> Color { return this->backgroundColor; }
 
+void XojPage::setBookmarked(bool bookmarked) { this->bookmarked = bookmarked; }
+
+auto XojPage::isBookmarked() const -> bool { return this->bookmarked; }
+
 void XojPage::setSize(double width, double height) {
     this->width = width;
     this->height = height;
