@@ -1,6 +1,9 @@
 #include "AnnotationsMarkdownExporter.h"
 
+#include <set>
 #include <sstream>
+
+#include "control/xojfile/KnowledgeIndex.h"
 
 #include "model/Document.h"
 #include "model/Element.h"
@@ -56,13 +59,56 @@ auto collectPageMarkdown(ConstPageRef page, size_t pageIndex) -> std::string {
 }  // namespace
 
 auto AnnotationsMarkdownExporter::exportToMarkdown(Document const& doc) -> std::string {
+    KnowledgeIndex index;
+    index.indexDocument(doc);
+
+    std::set<std::string> allTags;
+    for (const auto& entry: index.getAllEntries()) {
+        allTags.insert(entry.tags.begin(), entry.tags.end());
+    }
+    const auto concepts = index.listConcepts();
+
     std::ostringstream out;
     const auto filename = doc.getFilepath().filename().u8string();
     const std::string title = filename.empty() ? "Annotations" : std::string(filename.begin(), filename.end());
+
+    // Invariant: Emits Obsidian-compatible YAML frontmatter when tags or [[concepts]] are present.
+    // Why: Enables PKM vaults (Obsidian/Logseq) to index reading notes automatically on export.
+    // Example: tags: [memory], concepts: [Spaced Repetition]
+    if (!allTags.empty() || !concepts.empty()) {
+        out << "---\n";
+        out << "source: \"" << title << "\"\n";
+        if (!allTags.empty()) {
+            out << "tags: [";
+            bool first = true;
+            for (const auto& tag: allTags) {
+                out << (first ? "" : ", ") << tag;
+                first = false;
+            }
+            out << "]\n";
+        }
+        out << "---\n\n";
+    }
+
     out << "# " << title << "\n";
 
     for (size_t i = 0; i < doc.getPageCount(); ++i) {
         out << collectPageMarkdown(doc.getPage(i), i);
+    }
+
+    if (!concepts.empty()) {
+        out << "\n## Concepts\n\n";
+        for (const auto& [name, count]: concepts) {
+            out << "- [[" << name << "]] (" << count << ")\n";
+        }
+    }
+
+    const auto cards = index.getFlashcards();
+    if (!cards.empty()) {
+        out << "\n## Flashcards\n\n";
+        for (const auto& card: cards) {
+            out << "- **Q (p." << card.pageNumber << "):** " << card.question << " — **A:** " << card.answer << "\n";
+        }
     }
     return out.str();
 }
