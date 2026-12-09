@@ -199,6 +199,18 @@ auto XournalView::onKeyPressEvent(const KeyEvent& event) -> bool {
         return true;
     }
 
+    // Invariant: Maps hardware volume keys to next/previous page navigation for one-handed ebook reading.
+    // Why: Android e-reader devices and phones commonly use volume keys for page turns.
+    // Example: Volume Down -> scrollTo(currentPage + 1); Volume Up -> scrollTo(currentPage - 1).
+    if (keyval == GDK_KEY_AudioLowerVolume && this->currentPage + 1 < this->viewPages.size()) {
+        scrollTo(this->currentPage + 1);
+        return true;
+    }
+    if (keyval == GDK_KEY_AudioRaiseVolume && this->currentPage > 0) {
+        scrollTo(this->currentPage - 1);
+        return true;
+    }
+
     Layout* layout = this->getLayout();
 
     if (!state) {
