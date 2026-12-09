@@ -108,7 +108,11 @@ void Settings::loadDefault() {
     this->sidebarNumberingStyle = SidebarNumberingStyle::DEFAULT;
 
     this->showToolbar = true;
+#ifdef __ANDROID__
+    this->selectedToolbar = "Mobile";
+#else
     this->selectedToolbar = DEFAULT_TOOLBAR;
+#endif
 
     this->sidebarOnRight = false;
 
