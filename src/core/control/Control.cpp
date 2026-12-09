@@ -2354,7 +2354,14 @@ static void onGtkDemoShown(GObject* proc_object, GAsyncResult* res, gpointer) {
 }
 
 void Control::showGtkDemo() {
+    // Invariant: Selects the GTK demo binary corresponding to the active GTK major version.
+    // Why: Ensures the toolkit demo launched matches the compiled runtime version of GTK.
+    // Example: Launches gtk4-demo for GTK4 builds and gtk3-demo for GTK3 builds.
+#if GTK_MAJOR_VERSION == 4
+    std::string binary = "gtk4-demo";
+#else
     std::string binary = "gtk3-demo";
+#endif
 #ifdef __APPLE__
     if (!xoj::util::OwnedCString::assumeOwnership(g_find_program_in_path(binary.c_str()))) {
         // Try absolute path for binary
@@ -2364,8 +2371,11 @@ void Control::showGtkDemo() {
     }
 #endif
     gchar* prog = g_find_program_in_path(binary.c_str());
+    // Invariant: Halts execution if the GTK demo binary is not found in PATH.
+    // Why: Prevents creating a null or broken subprocess when the demo package is uninstalled.
+    // Example: Alerts user with "<binary> was not found in path" on systems without demo installed.
     if (!prog) {
-        XojMsgBox::showErrorToUser(getGtkWindow(), "gtk3-demo was not found in path");
+        XojMsgBox::showErrorToUser(getGtkWindow(), binary + " was not found in path");
         return;
     }
     GError* err = nullptr;

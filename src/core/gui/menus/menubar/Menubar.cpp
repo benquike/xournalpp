@@ -18,6 +18,50 @@ constexpr auto MENU_XML_FILE = "mainmenubar.xml";
 constexpr auto MENU_ID = "menubar";
 constexpr auto UNDO_REDO_SECTION_ID = "sectionUndoRedo";
 
+#if GTK_MAJOR_VERSION == 4
+constexpr auto HELP_SECTION_ID = "sectionHelp";
+
+// Invariant: Checks if a menu item at index matches targetAction and replaces its label in place.
+// Why: Separates single-item inspection/replacement from loop iteration to keep guard clauses flat.
+// Example: tryUpdateActionLabelAt(section, 1, "win.demo", "Run Gtk4 demo") -> true
+static auto tryUpdateActionLabelAt(GMenu* section, int index, const char* targetAction, const char* newLabel) -> bool {
+    xoj::util::GVariantSPtr act(
+            g_menu_model_get_item_attribute_value(G_MENU_MODEL(section), index, "action", G_VARIANT_TYPE_STRING),
+            xoj::util::adopt);
+    const bool isTarget = act && std::string_view(g_variant_get_string(act.get(), nullptr)) == targetAction;
+    // Invariant: Returns early if the item at index does not bind to targetAction.
+    // Why: Skips non-matching menu items without altering their properties.
+    // Example: Passing index 0 ("win.help") when seeking "win.demo" returns false.
+    if (!isTarget) {
+        return false;
+    }
+
+    xoj::util::GObjectSPtr<GMenuItem> item(g_menu_item_new_from_model(G_MENU_MODEL(section), index),
+                                           xoj::util::adopt);
+    g_menu_item_set_label(item.get(), newLabel);
+    g_menu_remove(section, index);
+    g_menu_insert_item(section, index, item.get());
+    return true;
+}
+
+// Invariant: Iterates through section items to update the label of targetAction.
+// Why: When compiled with GTK4, updates "Run Gtk3 demo" to "Run Gtk4 demo" to match the active toolkit.
+// Example: updateActionLabel(helpSection, "win.demo", _("Run Gtk4 demo"))
+static void updateActionLabel(GMenu* section, const char* targetAction, const char* newLabel) {
+    // Invariant: Guards against a null menu section.
+    // Why: Avoids null dereference if the section is not found in the builder.
+    // Example: Passing nullptr returns immediately without error.
+    if (!section) {
+        return;
+    }
+    const int count = g_menu_model_get_n_items(G_MENU_MODEL(section));
+    bool found = false;
+    for (int i = 0; i < count && !found; ++i) {
+        found = tryUpdateActionLabelAt(section, i, targetAction, newLabel);
+    }
+}
+#endif
+
 Menubar::Menubar() = default;
 Menubar::~Menubar() noexcept = default;
 
@@ -83,6 +127,19 @@ void Menubar::populate(const GladeSearchpath* gladeSearchPath, MainWindow* win) 
     }
 
     undoRedoSection = G_MENU(gtk_builder_get_object(builder.get(), UNDO_REDO_SECTION_ID));
+
+#if GTK_MAJOR_VERSION == 4
+    GObject* helpSection = gtk_builder_get_object(builder.get(), HELP_SECTION_ID);
+    if (!helpSection) {
+        helpSection = gtk_builder_get_object(builder.get(), "menu3");
+    }
+    // Invariant: Updates the demo action label in the Help section to match GTK4.
+    // Why: The menubar XML defines "Run Gtk3 demo" by default; on GTK4 builds it must display "Run Gtk4 demo".
+    // Example: updateActionLabel(sectionHelp, "win.demo", _("Run Gtk4 demo"))
+    if (G_IS_MENU(helpSection)) {
+        updateActionLabel(G_MENU(helpSection), "win.demo", _("Run Gtk4 demo"));
+    }
+#endif
 }
 
 void Menubar::setUndoDescription(const std::string& description) {
