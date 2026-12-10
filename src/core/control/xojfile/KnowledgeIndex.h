@@ -1,7 +1,7 @@
 /*
  * Xournal++
  *
- * Cross-document knowledge index for [[concepts]], #tags, and flashcards
+ * Document adapter around portable xojcore::KnowledgeEngine
  *
  * @author Xournal++ Team
  * https://github.com/xournalpp/xournalpp
@@ -17,45 +17,39 @@
 #include <utility>
 #include <vector>
 
+#include "xojcore/KnowledgeEngine.h"
+
 class Document;
 
 namespace xoj {
-struct KnowledgeEntry {
-    std::string sourcePath;
-    size_t pageNumber = 0;  // 1-based page number
-    std::string kind;       // "comment" or "note"
-    std::string text;
-    std::vector<std::string> concepts;
-    std::vector<std::string> tags;
-};
-
-struct FlashcardEntry {
-    std::string sourcePath;
-    size_t pageNumber = 0;  // 1-based page number
-    std::string question;
-    std::string answer;
-};
+using KnowledgeEntry = xojcore::KnowledgeEntry;
+using FlashcardEntry = xojcore::FlashcardEntry;
 
 /**
- * @brief Indexes [[wikilinks]], #tags, and Q:/A: flashcards across documents.
+ * @brief Adapts Xournal++ Document objects into portable xojcore::KnowledgeEngine.
  */
 class KnowledgeIndex {
 public:
     void indexDocument(Document const& doc);
-    void clear();
+    void clear() { engine.clear(); }
 
-    auto findByConcept(std::string_view conceptName) const -> std::vector<KnowledgeEntry>;
-    auto findByTag(std::string_view tag) const -> std::vector<KnowledgeEntry>;
-    auto search(std::string_view query) const -> std::vector<KnowledgeEntry>;
-    auto getFlashcards() const -> std::vector<FlashcardEntry>;
-    auto listConcepts() const -> std::vector<std::pair<std::string, size_t>>;
-    auto getAllEntries() const -> std::vector<KnowledgeEntry> const& { return entries; }
+    auto findByConcept(std::string_view conceptName) const -> std::vector<KnowledgeEntry> {
+        return engine.findByConcept(conceptName);
+    }
+    auto findByTag(std::string_view tag) const -> std::vector<KnowledgeEntry> { return engine.findByTag(tag); }
+    auto search(std::string_view query) const -> std::vector<KnowledgeEntry> { return engine.search(query); }
+    auto getFlashcards() const -> std::vector<FlashcardEntry> { return engine.getFlashcards(); }
+    auto listConcepts() const -> std::vector<std::pair<std::string, size_t>> { return engine.listConcepts(); }
+    auto getAllEntries() const -> std::vector<KnowledgeEntry> const& { return engine.getAllEntries(); }
 
-    static auto extractConcepts(std::string_view text) -> std::vector<std::string>;
-    static auto extractTags(std::string_view text) -> std::vector<std::string>;
+    static auto extractConcepts(std::string_view text) -> std::vector<std::string> {
+        return xojcore::KnowledgeEngine::extractConcepts(text);
+    }
+    static auto extractTags(std::string_view text) -> std::vector<std::string> {
+        return xojcore::KnowledgeEngine::extractTags(text);
+    }
 
 private:
-    std::vector<KnowledgeEntry> entries;
-    std::vector<FlashcardEntry> flashcards;
+    xojcore::KnowledgeEngine engine;
 };
 }  // namespace xoj

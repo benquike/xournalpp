@@ -29,6 +29,7 @@ endif (DEV_ENABLE_GCOV)
 ##############################
 
 add_subdirectory(util)
+add_subdirectory(xojcore)
 
 ##############################
 # xournalpp-core
